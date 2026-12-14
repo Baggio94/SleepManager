@@ -24,6 +24,35 @@ def main():
         page.on("request", lambda request: requests.append(request.url))
         page.set_content(args.html.read_text(encoding="utf-8"), wait_until="load")
 
+        def control_positions():
+            return page.locator(".navigation button").evaluate_all("""es => es.map(e => {
+                const box=e.getBoundingClientRect(), icon=e.querySelector('svg');
+                let content;
+                if(icon) content=icon.getBoundingClientRect();
+                else {const r=document.createRange();r.selectNodeContents(e);content=r.getBoundingClientRect();}
+                return {id:e.id,x:box.x,y:box.y,width:box.width,height:box.height,
+                    dx:content.x+content.width/2-box.x-box.width/2,
+                    dy:content.y+content.height/2-box.y-box.height/2};
+            })""")
+
+        def check_control_alignment():
+            positions=control_positions()
+            assert max(b["y"] for b in positions)-min(b["y"] for b in positions) < 1
+            assert max(b["height"] for b in positions)-min(b["height"] for b in positions) < 1
+            assert all(abs(b["dx"]) < 1 and abs(b["dy"]) < 1 for b in positions), positions
+            return positions
+
+        def check_time_labels():
+            labels=page.locator("#chart > text").evaluate_all("""es => {
+                const lastY=Math.max(...es.map(e=>Number(e.getAttribute('y'))));
+                return es.filter(e=>Number(e.getAttribute('y'))===lastY).map(e=>{
+                    const b=e.getBBox();return {x:b.x,width:b.width};
+                }).sort((a,b)=>a.x-b.x);
+            }""")
+            chart_width=page.locator("#chart").evaluate("e=>e.viewBox.baseVal.width")
+            assert all(b["x"] >= -1 and b["x"]+b["width"] <= chart_width+1 for b in labels)
+            assert all(a["x"]+a["width"]+4 <= b["x"] for a,b in zip(labels,labels[1:])), labels
+
         def choose_range(value):
             page.locator("#range-picker").select_option(value)
 
@@ -51,7 +80,12 @@ def main():
         start_battery, end_battery = [float(v) for v in re.findall(r"[0-9.]+", page.locator("#battery-range").inner_text())]
         assert end_battery > start_battery
         assert "Docked" in page.locator("#selection-context").inner_text()
+        controls_before=check_control_alignment()
         page.locator("#zoom").click()
+        controls_after=check_control_alignment()
+        assert [(b["x"],b["y"],b["width"],b["height"]) for b in controls_before] == [
+            (b["x"],b["y"],b["width"],b["height"]) for b in controls_after
+        ], "Navigation moved when the zoom label changed"
         assert page.evaluate("windowEnd - windowStart") == 180
         page.locator("#zoom").click()
         choose_range("week")
@@ -88,9 +122,18 @@ def main():
             page.set_viewport_size({"width": width, "height": height})
             page.wait_for_timeout(100)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            check_control_alignment()
+            check_time_labels()
             if width > height:
                 assert page.locator("#chart").bounding_box()["height"] <= 205
             page.screenshot(path=str(args.output / f"viewport-{width}.png"), full_page=True)
+        page.set_viewport_size({"width": 320, "height": 640})
+        page.evaluate("document.body.style.fontSize='18px'")
+        page.locator("#zoom").click()
+        check_control_alignment()
+        check_time_labels()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=str(args.output / "larger-text.png"), full_page=True)
         assert not errors, errors
         assert not requests, requests
         browser.close()
