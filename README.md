@@ -1,5 +1,3 @@
-<p align="center"><img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="SleepManager app icon" width="100"></p>
-
 # SleepManager
 
 **Less battery drain. More time playing.**
