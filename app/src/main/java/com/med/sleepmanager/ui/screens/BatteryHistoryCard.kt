@@ -78,6 +78,9 @@ import kotlinx.coroutines.withContext
 /** Muted green, kept distinct from the primary-colored activity track. */
 private val ChargingColor = Color(0xFF6FBF8E)
 
+/** Sky blue, so a docked display never reads as the navy "Awake" color. */
+private val DisplayColor = Color(0xFF6CA6D9)
+
 private val BatteryAreaHeight = 104.dp
 private val TrackHeight = 10.dp
 private val TrackGap = 8.dp
@@ -188,7 +191,7 @@ private fun loadHistory(context: Context): LoadedHistory {
 }
 
 private fun chartHeight(tracks: Int): Dp =
-    BatteryAreaHeight + TrackGap + (TrackHeight + TrackGap) * tracks + AxisHeight
+    BatteryAreaHeight + TrackGap * 2 + (TrackHeight + TrackGap) * tracks + AxisHeight
 
 @Composable
 private fun HistoryRangeSelector(
@@ -274,8 +277,8 @@ private fun HistoryChart(
         standby = colors.primary.copy(alpha = 0.32f),
         battery = colors.primary,
         charging = ChargingColor,
-        lid = colors.onSurfaceVariant.copy(alpha = 0.55f),
-        display = colors.tertiary,
+        lid = colors.onSurfaceVariant.copy(alpha = 0.32f),
+        display = DisplayColor,
         track = colors.surfaceContainerHighest,
         grid = colors.outlineVariant,
         selection = colors.onSurface.copy(alpha = 0.08f),
@@ -316,7 +319,7 @@ private fun HistoryChart(
 
         val trackHeight = TrackHeight.toPx()
         val trackGap = TrackGap.toPx()
-        val tracksTop = batteryBottom + trackGap
+        val tracksTop = batteryBottom + trackGap * 2
         val contentBottom = tracksTop + trackLabels.size * (trackHeight + trackGap) - trackGap
 
         // Grid and percent labels.
@@ -397,7 +400,7 @@ private fun HistoryChart(
 
         // Blocked false wakes, just above the activity track.
         chart.protectedWakes.forEach { time ->
-            drawCircle(palette.marker, 2.5.dp.toPx(), Offset(x(time), tracksTop - trackGap / 2))
+            drawCircle(palette.marker, 2.5.dp.toPx(), Offset(x(time), tracksTop - trackGap * 0.75f))
         }
 
         // Time axis.
@@ -501,10 +504,10 @@ private fun HistoryLegend(chart: BehaviorHistoryChart) {
         LegendItem(colors.primary.copy(alpha = 0.32f), stringResource(R.string.history_state_standby))
         LegendItem(ChargingColor, stringResource(R.string.history_legend_charging))
         if (chart.hasLidData) {
-            LegendItem(colors.onSurfaceVariant.copy(alpha = 0.55f), stringResource(R.string.history_legend_lid_closed))
+            LegendItem(colors.onSurfaceVariant.copy(alpha = 0.32f), stringResource(R.string.history_legend_lid_closed))
         }
         if (chart.hasDisplayData) {
-            LegendItem(colors.tertiary, stringResource(R.string.history_legend_display))
+            LegendItem(DisplayColor, stringResource(R.string.history_legend_display))
         }
         if (chart.gaps.isNotEmpty()) {
             LegendItem(colors.onSurfaceVariant.copy(alpha = 0.35f), stringResource(R.string.history_legend_not_recorded))
