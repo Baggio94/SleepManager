@@ -1,8 +1,26 @@
 # Behavior and battery history
 
-This contribution adds recording and session reconstruction only. It does not
-change the UI, foreground UI refresh, sleep/wake policy, Helper protocol or existing
-battery averages. A later dashboard can consume this history after the UI work is rebased.
+Contributed by @gildor (recording, storage and session reconstruction) and shown
+in **Stats → Battery history**. Recording does not change the sleep/wake policy,
+the Helper protocol or the existing battery averages.
+
+## In the app
+
+The Stats page shows a *Battery history* card:
+
+- **24 hours / 7 days** range, using the same option buttons as the grace period.
+- A battery line with 0/50/100 % guides, then thin tracks for **Activity**
+  (awake in the accent color, standby in a lighter tint), **Power** (charging),
+  and, only when that data exists, **Lid** (closed) and **Display** (external
+  display connected). Small dots mark blocked false wakes; hatched areas were not
+  recorded (service stopped or process killed).
+- Tapping the chart selects a period. Its duration, battery start → end, power
+  and blocked false wakes are shown below, in the same metric style as the rest
+  of Stats.
+
+The journal is read on an I/O thread when the card is visible and refreshed once
+a minute. `BehaviorHistoryChartBuilder` turns sessions into a clipped, immutable
+model (unit-tested in `BehaviorHistoryChartTest`); the card only draws it.
 
 ## Recorded observations
 
