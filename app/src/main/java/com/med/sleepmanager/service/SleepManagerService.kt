@@ -63,9 +63,7 @@ import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.protection.PmicPowerButtonMonitor
 import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.BatterySaverPolicy
-import com.med.sleepmanager.rules.BatterySaverPowerEventDecision
 import com.med.sleepmanager.rules.BatterySaverRecoveryDecision
-import com.med.sleepmanager.rules.BatterySaverRestoreDecision
 import com.med.sleepmanager.rules.ChargingSeparationPolicy
 import com.med.sleepmanager.rules.ChargingSeparationRecoveryDecision
 import com.med.sleepmanager.rules.ClamshellMonitoringPolicy
@@ -178,9 +176,9 @@ class SleepManagerService : Service() {
                 TAG,
                 "Ignoring transient power disconnect; external power is still connected"
             )
-            handleExternalPowerChanged(connected = true)
+            batterySaver.onExternalPowerChanged(connected = true)
         } else {
-            handleExternalPowerChanged(connected = false)
+            batterySaver.onExternalPowerChanged(connected = false)
         }
     }
 
@@ -507,6 +505,14 @@ class SleepManagerService : Service() {
         getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     }
 
+    private val batterySaver by lazy {
+        BatterySaverController(
+            context = this,
+            isEffectivelySleeping = ::isEffectivelySleepingNow,
+            isRealWake = ::isRealWakeNow
+        )
+    }
+
     private val externalDisplays by lazy { ExternalDisplays(displayManager) }
 
     private val chargingSeparation by lazy {
@@ -567,7 +573,7 @@ class SleepManagerService : Service() {
                         externalPowerDisconnectRecheckRunnable
                     )
                     BatterySleepStore.noteCharging(this@SleepManagerService)
-                    handleExternalPowerChanged(connected = true)
+                    batterySaver.onExternalPowerChanged(connected = true)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     handler.removeCallbacks(
@@ -887,7 +893,7 @@ class SleepManagerService : Service() {
                 BatterySaverRecoveryDecision.NOTHING -> Unit
 
                 BatterySaverRecoveryDecision.RESTORE_PREVIOUS -> {
-                    val restored = restoreOwnedBatterySaver("Recovery")
+                    val restored = batterySaver.restoreOwned("Recovery")
                     if (
                         restored &&
                         externalPowerConnected == true &&
@@ -919,7 +925,7 @@ class SleepManagerService : Service() {
             !DeviceControlStore.batterySaver(this).owned &&
             DeviceControlStore.batterySaverDeferredForExternalPower(this)
         ) {
-            handleExternalPowerChanged(
+            batterySaver.onExternalPowerChanged(
                 connected =
                     DeviceControlController.externalPowerConnected(this)
             )
@@ -1172,7 +1178,7 @@ class SleepManagerService : Service() {
         handler.removeCallbacks(ownedDeviceControlRestoreRunnable)
 
         val batteryRestored =
-            restoreOwnedBatterySaver("Disable")
+            batterySaver.restoreOwned("Disable")
         val chargingRestored =
             chargingSeparation.restoreOwned("Disable")
 
@@ -1195,7 +1201,7 @@ class SleepManagerService : Service() {
         }
 
         val batteryRestored =
-            restoreOwnedBatterySaver("Disable retry")
+            batterySaver.restoreOwned("Disable retry")
         val chargingRestored =
             chargingSeparation.restoreOwned("Disable retry")
 
@@ -1439,7 +1445,7 @@ class SleepManagerService : Service() {
             val radioSleepPending =
                 helperSleepPending || directRadioSleepPending
             val batterySaverWillEnable =
-                batterySaverWillEnableForSleep()
+                batterySaver.willEnableForSleep()
             val syncthingStopPending =
                 SleepCycleStore.hasConnectorChange(
                     this,
@@ -1944,7 +1950,7 @@ class SleepManagerService : Service() {
         val helperAvailable =
             radiosManaged && radioBackend == RadioBackend.HELPER
         val batterySaverWillEnable =
-            batterySaverWillEnableForSleep()
+            batterySaver.willEnableForSleep()
 
         val cycle = SleepCycleStore.begin(
             context = this,
@@ -2205,28 +2211,6 @@ class SleepManagerService : Service() {
     private fun syncThenStopAvailable(): Boolean =
         AppPreferences.syncThenStopOnSleepWake(this) &&
             ManagedSyncProviders.completionReady(this)
-
-    private fun batterySaverWillEnableForSleep(): Boolean {
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        if (!manageEnabled) return false
-
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        if (!controlSupported) return false
-
-        val owned = DeviceControlStore.batterySaver(this)
-        if (owned.owned) return false
-
-        return BatterySaverPolicy.shouldEnableForSleep(
-            manageEnabled = manageEnabled,
-            controlSupported = controlSupported,
-            owned = false,
-            currentlyEnabled =
-                DeviceControlController.batterySaverEnabled(this),
-            externalPowerConnected =
-                DeviceControlController.externalPowerConnected(this)
-        )
-    }
 
     private fun initializeSleepStopWait(
         elapsedBeforeRecoveryMs: Long = 0L
@@ -2540,7 +2524,7 @@ class SleepManagerService : Service() {
         wifi: Boolean,
         bluetooth: Boolean
     ) {
-        applyBatterySaverForSleep()
+        batterySaver.applyForSleep()
 
         val cycle = SleepCycleStore.current(this)
         if (!(wifi || bluetooth) || !cycle.active) {
@@ -2613,279 +2597,6 @@ class SleepManagerService : Service() {
                 )
                 SleepCycleStore.completeIfRestored(this)
             }
-        }
-    }
-
-    private fun applyBatterySaverForSleep() {
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        if (!manageEnabled) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        if (!controlSupported) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        val owned = DeviceControlStore.batterySaver(this)
-        if (owned.owned) return
-
-        val previous = DeviceControlController.batterySaverEnabled(this)
-        val externalPowerConnected =
-            DeviceControlController.externalPowerConnected(this)
-        if (
-            !BatterySaverPolicy.shouldEnableForSleep(
-                manageEnabled = manageEnabled,
-                controlSupported = controlSupported,
-                owned = false,
-                currentlyEnabled = previous,
-                externalPowerConnected = externalPowerConnected
-            )
-        ) {
-            if (externalPowerConnected && !previous) {
-                DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                    this,
-                    deferred = true
-                )
-                Log.i(
-                    TAG,
-                    "Battery Saver skipped for sleep: external power connected"
-                )
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Sleep → Battery Saver deferred · external power"
-                )
-            } else {
-                DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                    this,
-                    deferred = false
-                )
-            }
-            return
-        }
-
-        DeviceControlStore.setBatterySaverDeferredForExternalPower(
-            this,
-            deferred = false
-        )
-
-        // Persist ownership before the privileged call. If the process dies
-        // immediately after the toggle, wake recovery still knows what to undo.
-        DeviceControlStore.takeBatterySaverOwnership(
-            this,
-            previous = false
-        )
-
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
-            Log.i(TAG, "Battery Saver enabled for sleep")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Battery Saver enabled"
-            )
-        } else {
-            DeviceControlStore.clearBatterySaverOwnership(this)
-            Log.w(TAG, "Unable to enable Battery Saver for sleep")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Battery Saver enable failed"
-            )
-        }
-    }
-
-    private fun handleExternalPowerChanged(connected: Boolean) {
-        val effectivelySleeping = isEffectivelySleepingNow()
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        val deferred =
-            DeviceControlStore.batterySaverDeferredForExternalPower(this)
-        val owned = DeviceControlStore.batterySaver(this)
-        val current = DeviceControlController.batterySaverEnabled(this)
-
-        if (!effectivelySleeping) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        when (
-            BatterySaverPolicy.powerEventDecision(
-                manageEnabled = manageEnabled,
-                controlSupported = controlSupported,
-                effectivelySleeping = true,
-                externalPowerConnected = connected,
-                deferredForExternalPower = deferred,
-                owned = owned.owned,
-                previous = owned.previous,
-                currentlyEnabled = current
-            )
-        ) {
-            BatterySaverPowerEventDecision.NOTHING -> {
-                if (!manageEnabled && deferred) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = false
-                    )
-                }
-            }
-
-            BatterySaverPowerEventDecision.ENABLE_SLEEP_STATE -> {
-                DeviceControlStore.takeBatterySaverOwnership(
-                    this,
-                    previous = current
-                )
-                if (DeviceControlController.setBatterySaverEnabled(true)) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = false
-                    )
-                    Log.i(
-                        TAG,
-                        "External power disconnected during sleep -> Battery Saver enabled"
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power disconnected → Battery Saver enabled"
-                    )
-                } else {
-                    DeviceControlStore.clearBatterySaverOwnership(this)
-                    Log.w(
-                        TAG,
-                        "Unable to enable Battery Saver after external power disconnect"
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power disconnected → Battery Saver enable failed"
-                    )
-                }
-            }
-
-            BatterySaverPowerEventDecision.RESTORE_PREVIOUS -> {
-                val restored =
-                    restoreOwnedBatterySaver("External power connected")
-                if (
-                    restored &&
-                    manageEnabled &&
-                    owned.owned &&
-                    !owned.previous
-                ) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = true
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power connected → Battery Saver deferred"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun restoreOwnedBatterySaver(reason: String): Boolean {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned) return true
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        when (
-            BatterySaverPolicy.restoreDecision(
-                owned = true,
-                previous = owned.previous,
-                current = current
-            )
-        ) {
-            BatterySaverRestoreDecision.NOTHING_TO_RESTORE -> return true
-
-            BatterySaverRestoreDecision.CLEAR_OWNERSHIP -> {
-                DeviceControlStore.clearBatterySaverOwnership(this)
-                return true
-            }
-
-            BatterySaverRestoreDecision.RESTORE_PREVIOUS -> Unit
-        }
-
-        val restored =
-            DeviceControlController.setBatterySaverEnabled(
-                owned.previous
-            )
-        if (restored) {
-            DeviceControlStore.clearBatterySaverOwnership(this)
-            Log.i(TAG, "Battery Saver restored after $reason")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Battery Saver restored"
-            )
-        } else {
-            Log.w(TAG, "Battery Saver restore failed after $reason")
-            SleepCycleStore.markRestoreProblem(
-                this,
-                "Battery Saver restore is still pending."
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Battery Saver restore failed"
-            )
-        }
-        return restored
-    }
-
-    private fun temporarilyRestoreBatterySaverForMaintenance(): Boolean {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned || owned.previous) return false
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        if (
-            !BatterySaverPolicy.shouldTemporarilyRestoreForMaintenance(
-                owned = true,
-                previous = false,
-                current = current
-            )
-        ) {
-            return false
-        }
-
-        val restored =
-            DeviceControlController.setBatterySaverEnabled(false)
-        if (restored) {
-            Log.i(TAG, "Battery Saver temporarily restored for periodic sync")
-        }
-        return restored
-    }
-
-    private fun reapplyBatterySaverAfterMaintenance() {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned || owned.previous) return
-
-        val isRealWake = isRealWakeNow()
-        if (isRealWake) return
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        if (
-            !BatterySaverPolicy.shouldReapplyAfterMaintenance(
-                owned = true,
-                previous = false,
-                isRealWake = false,
-                current = current
-            )
-        ) {
-            return
-        }
-
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
-            Log.i(TAG, "Battery Saver re-enabled after periodic sync")
-        } else {
-            Log.w(TAG, "Unable to re-enable Battery Saver after periodic sync")
         }
     }
 
@@ -3206,7 +2917,7 @@ class SleepManagerService : Service() {
         }
 
         val batterySaverTemporarilyRestored =
-            temporarilyRestoreBatterySaverForMaintenance()
+            batterySaver.temporarilyRestoreForMaintenance()
 
         val started =
             syncRunner().start(
@@ -3218,7 +2929,7 @@ class SleepManagerService : Service() {
                 )
 
                 if (batterySaverTemporarilyRestored) {
-                    reapplyBatterySaverAfterMaintenance()
+                    batterySaver.reapplyAfterMaintenance()
                 }
 
                 val stillSleeping = isEffectivelySleepingNow()
@@ -3239,7 +2950,7 @@ class SleepManagerService : Service() {
 
         if (!started) {
             if (batterySaverTemporarilyRestored) {
-                reapplyBatterySaverAfterMaintenance()
+                batterySaver.reapplyAfterMaintenance()
             }
             SyncMaintenanceScheduler.scheduleNext(this)
         }
@@ -3401,7 +3112,7 @@ class SleepManagerService : Service() {
             this,
             deferred = false
         )
-        restoreOwnedBatterySaver("Wake")
+        batterySaver.restoreOwned("Wake")
 
         SyncMaintenanceScheduler.cancel(this)
         cancelSyncMaintenance(restoreSleepWifi = false)
