@@ -105,10 +105,6 @@ class SleepManagerService : Service() {
         private const val BASIC_SYNC_IDLE_STABILITY_MS = 3_000L
         private const val DEVICE_CONTROL_RESTORE_INTERVAL_MS = 500L
         private const val DEVICE_CONTROL_RESTORE_MAX_ATTEMPTS = 6
-        private const val TAILSCALE_VERIFY_INTERVAL_MS = 500L
-        private const val TAILSCALE_VERIFY_MAX_ATTEMPTS = 8
-        private const val TAILSCALE_WAKE_RETRY_AT_ATTEMPT = 4
-        private const val TAILSCALE_WAKE_MAX_ATTEMPTS = 12
         private const val SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS = 8_000L
         private const val SYNCTHING_PRE_SLEEP_PROBE_TIMEOUT_MS = 1_500L
         private const val OWNED_BASIC_SYNC_RESTORE_INTERVAL_MS = 250L
@@ -205,8 +201,29 @@ class SleepManagerService : Service() {
     private val helperRestoreRetryRunnable = Runnable {
         retryPendingHelperRestoreAcknowledgement()
     }
-    private val tailscaleVerificationState =
-        TailscaleVerificationRuntimeState()
+    private val tailscaleVerifier by lazy {
+        TailscaleVerifier(
+            context = this,
+            handler = handler,
+            acquireWakeLock = ::acquireSleepTransitionWakeLock,
+            releaseWakeLock = ::releaseSleepTransitionWakeLock,
+            isDisableRestoreRequested = { disableRestoreState.isRequested },
+            onSleepVerificationFinished = ::continueAfterTailscaleSleepVerification,
+            onWakeReconnectVerified = {
+                val complete = SleepCycleStore.completeIfRestored(this)
+                if (disableRestoreState.isRequested && !complete) {
+                    finishDisableRestoreIfRequested(forceStop = true)
+                } else {
+                    finishDisableRestoreIfRequested()
+                }
+            },
+            onWakeRetriesExhausted = {
+                finishDisableRestoreIfRequested(
+                    forceStop = disableRestoreState.isRequested
+                )
+            }
+        )
+    }
     private var initialScreenStateApplied = false
     private var syncMaintenanceRunner: SyncMaintenanceRunner? = null
     private val wakeTransitionSyncState = WakeTransitionSyncState()
@@ -512,14 +529,6 @@ class SleepManagerService : Service() {
 
     private val sleepRadioRunnable = Runnable {
         continueSleepRadioAfterSyncStop()
-    }
-
-    private val tailscaleSleepVerifyRunnable = Runnable {
-        verifyTailscaleSleepDisconnect()
-    }
-
-    private val tailscaleWakeVerifyRunnable = Runnable {
-        verifyTailscaleWakeReconnect()
     }
 
     private val closedLidGuardRunnable = Runnable {
@@ -1260,7 +1269,7 @@ class SleepManagerService : Service() {
 
         startOwnedDeviceControlRestoreForDisable()
         maybeRestoreOwnedBasicSyncState()
-        prepareTailscaleVerificationForWake()
+        tailscaleVerifier.prepareForWake()
         restorePendingJamesDsp()
         restorePendingKeyMapper()
         restorePendingBasicSync()
@@ -1442,7 +1451,7 @@ class SleepManagerService : Service() {
                     BasicSyncConnector.id
                 )
             val tailscaleVerificationPending =
-                isTailscaleSleepVerificationPending()
+                tailscaleVerifier.isSleepVerificationPending()
 
             if (
                 RaOfflineProxySleepStore.isPendingForCycle(
@@ -1512,7 +1521,7 @@ class SleepManagerService : Service() {
                         TAG,
                         "Recovered pending sleep transaction; resuming Tailscale verification before disruptive sleep actions"
                     )
-                    scheduleTailscaleSleepVerification(resetAttempts = true)
+                    tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
                 } else {
                     scheduleSleepRadioStopCheck(0L)
                     Log.i(
@@ -1525,7 +1534,7 @@ class SleepManagerService : Service() {
 
             if (tailscaleVerificationPending) {
                 Log.i(TAG, "Recovered pending Tailscale disconnect verification")
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
                 return
             }
 
@@ -2108,7 +2117,7 @@ class SleepManagerService : Service() {
             } else {
                 basicSyncResult?.changed == true
             }
-        val tailscaleVerificationPending = isTailscaleSleepVerificationPending()
+        val tailscaleVerificationPending = tailscaleVerifier.isSleepVerificationPending()
         val waitForManagedStops =
             SleepWakePolicy
                 .shouldWaitForManagedStopsBeforeDisruptiveSleepAction(
@@ -2166,13 +2175,13 @@ class SleepManagerService : Service() {
                     TAG,
                     "Waiting for Tailscale disconnect verification before disruptive sleep actions"
                 )
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
             } else {
                 scheduleSleepRadioStopCheck()
             }
         } else {
             if (tailscaleVerificationPending) {
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
             }
 
             applySleepConnectivityAfterRaOfflineProxyGate(
@@ -2904,89 +2913,10 @@ class SleepManagerService : Service() {
         )
     }
 
-    private fun isTailscaleSleepVerificationPending(): Boolean =
-        SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-            ?.restoreToken == TailscaleConnector.TOKEN_VERIFY_DISCONNECT
-
-    private fun prepareTailscaleVerificationForWake() {
-        if (!isTailscaleSleepVerificationPending()) return
-
-        tailscaleVerificationState.markWakeRestoreNeeded()
-        scheduleTailscaleSleepVerification(resetAttempts = true)
-        Log.i(TAG, "Tailscale disconnect verification continuing during wake")
-    }
-
-    private fun scheduleTailscaleSleepVerification(resetAttempts: Boolean) {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        if (resetAttempts) {
-            tailscaleVerificationState.resetSleepAttempts()
-        }
-
-        acquireSleepTransitionWakeLock(
-            TAILSCALE_VERIFY_INTERVAL_MS *
-                (TAILSCALE_VERIFY_MAX_ATTEMPTS + 2)
-        )
-        handler.postDelayed(
-            tailscaleSleepVerifyRunnable,
-            TAILSCALE_VERIFY_INTERVAL_MS
-        )
-    }
-
-    private fun verifyTailscaleSleepDisconnect() {
-        val change =
-            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-                ?: return releaseSleepTransitionWakeLock()
-
-        if (change.restoreToken != TailscaleConnector.TOKEN_VERIFY_DISCONNECT) {
-            releaseSleepTransitionWakeLock()
-            return
-        }
-
-        if (!TailscaleController.isConnected(this)) {
-            SleepCycleStore.recordConnectorChange(
-                this,
-                TailscaleConnector.id,
-                TailscaleConnector.TOKEN_RESTORE
-            )
-            Log.i(TAG, "Tailscale disconnect verified")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Tailscale disconnected"
-            )
-            continueAfterTailscaleSleepVerification()
-            return
-        }
-
-        val sleepVerifyAttempts =
-            tailscaleVerificationState.incrementSleepAttempts()
-        if (sleepVerifyAttempts < TAILSCALE_VERIFY_MAX_ATTEMPTS) {
-            handler.postDelayed(
-                tailscaleSleepVerifyRunnable,
-                TAILSCALE_VERIFY_INTERVAL_MS
-            )
-            return
-        }
-
-        SleepCycleStore.clearConnectorChange(this, TailscaleConnector.id)
-        Log.i(
-            TAG,
-            "Tailscale disconnect not verified; no restore will be scheduled"
-        )
-        DiagnosticsStateStore.recordEvent(
-            this,
-            "Sleep → Tailscale unchanged"
-        )
-        continueAfterTailscaleSleepVerification()
-    }
-
+    /** Called by [TailscaleVerifier] once a sleep disconnect is settled. */
     private fun continueAfterTailscaleSleepVerification() {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        tailscaleVerificationState.resetSleepAttempts()
-        releaseSleepTransitionWakeLock()
-
         val realWake = isRealWakeNow()
-        val needsWakeRestore =
-            tailscaleVerificationState.consumeWakeRestoreNeeded()
+        val needsWakeRestore = tailscaleVerifier.consumeWakeRestoreNeeded()
 
         if (realWake || needsWakeRestore) {
             sleepStopWaitState.clearPendingActions()
@@ -3009,12 +2939,6 @@ class SleepManagerService : Service() {
         } else {
             SleepCycleStore.completeIfRestored(this)
         }
-    }
-
-    private fun cancelTailscaleVerification() {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        handler.removeCallbacks(tailscaleWakeVerifyRunnable)
-        tailscaleVerificationState.reset()
     }
 
     private fun restorePendingKeyMapper() {
@@ -3222,78 +3146,6 @@ class SleepManagerService : Service() {
                 TailscaleConnector.id
             )?.restoreToken == TailscaleConnector.TOKEN_RESTORE
         return syncthingPending || tailscalePending
-    }
-
-    private fun scheduleTailscaleWakeVerification() {
-        handler.removeCallbacks(tailscaleWakeVerifyRunnable)
-        tailscaleVerificationState.resetWakeAttempts()
-        handler.postDelayed(
-            tailscaleWakeVerifyRunnable,
-            TAILSCALE_VERIFY_INTERVAL_MS
-        )
-    }
-
-    private fun verifyTailscaleWakeReconnect() {
-        val change =
-            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-                ?: return
-
-        if (change.restoreToken != TailscaleConnector.TOKEN_RESTORE) {
-            return
-        }
-
-        if (TailscaleController.isConnected(this)) {
-            SleepCycleStore.clearConnectorChange(this, TailscaleConnector.id)
-            Log.i(TAG, "Tailscale reconnect verified")
-
-            if (!disableRestoreState.isRequested) {
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Wake → Tailscale restored"
-                )
-            }
-
-            val complete = SleepCycleStore.completeIfRestored(this)
-            if (disableRestoreState.isRequested && !complete) {
-                finishDisableRestoreIfRequested(forceStop = true)
-            } else {
-                finishDisableRestoreIfRequested()
-            }
-            return
-        }
-
-        val wakeVerifyAttempts =
-            tailscaleVerificationState.incrementWakeAttempts()
-
-        if (
-            wakeVerifyAttempts ==
-            TAILSCALE_WAKE_RETRY_AT_ATTEMPT
-        ) {
-            val retrySent = TailscaleController.sendConnect(this)
-            Log.i(
-                TAG,
-                "Tailscale reconnect still pending -> CONNECT retry sent=$retrySent"
-            )
-        }
-
-        if (wakeVerifyAttempts < TAILSCALE_WAKE_MAX_ATTEMPTS) {
-            handler.postDelayed(
-                tailscaleWakeVerifyRunnable,
-                TAILSCALE_VERIFY_INTERVAL_MS
-            )
-            return
-        }
-
-        Log.w(TAG, "Tailscale reconnect not verified; restore remains pending")
-        DiagnosticsStateStore.recordEvent(
-            this,
-            if (disableRestoreState.isRequested) {
-                "Disable → Tailscale restore pending · retries exhausted"
-            } else {
-                "Wake → Tailscale restore pending · retries exhausted"
-            }
-        )
-        finishDisableRestoreIfRequested(forceStop = disableRestoreState.isRequested)
     }
 
     private fun handlePeriodicSyncAlarm() {
@@ -3583,8 +3435,8 @@ class SleepManagerService : Service() {
 
         sleepCycleRuntimeState.clearActionsApplied()
 
-        if (isTailscaleSleepVerificationPending()) {
-            prepareTailscaleVerificationForWake()
+        if (tailscaleVerifier.isSleepVerificationPending()) {
+            tailscaleVerifier.prepareForWake()
         }
 
         restorePendingJamesDsp()
@@ -3910,7 +3762,7 @@ class SleepManagerService : Service() {
                             "Tailscale CONNECT sent -> waiting for VPN verification"
                         )
                         tailscaleVerificationScheduled = true
-                        scheduleTailscaleWakeVerification()
+                        tailscaleVerifier.scheduleWakeVerification()
                     } else {
                         restoreFailed = true
                         SleepCycleStore.markRestoreProblem(
@@ -4646,7 +4498,7 @@ class SleepManagerService : Service() {
         }
         clearPendingSleepStopWait()
         cancelActiveBasicSyncWait()
-        cancelTailscaleVerification()
+        tailscaleVerifier.cancel()
         handler.removeCallbacks(closedLidGuardRunnable)
         handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
         handler.removeCallbacks(dockDisconnectRunnable)
