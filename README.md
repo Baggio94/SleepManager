@@ -22,7 +22,7 @@ SleepManager helps Android handhelds, phones and tablets save battery during sle
 - **App integrations.** Syncthing-Fork, BasicSync, RAOfflineProxy, Tailscale, JamesDSP and Key Mapper.
 - **Save synchronization.** Sync saves and save states before sleep, after wake or periodically while sleeping with supported providers.
 - **Clamshell protection.** Prevent accidental closed-lid wakes and manage dock and charging behavior on compatible devices.
-- **Battery statistics.** Track standby drain, deep sleep, battery health and estimated standby time.
+- **Battery statistics.** Track standby drain, deep sleep, battery health and estimated standby time, with a 7-day battery and activity history.
 - **Advanced conditions.** Customize sleep behavior with delays, battery thresholds and schedules.
 - **Activity and diagnostics.** See what happened during sleep and wake, and copy logs for troubleshooting.
 - **Built-in updates.** Download and install verified SleepManager and Helper updates.

@@ -24,7 +24,6 @@ import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import android.view.Display
 import java.util.concurrent.Executors
 import com.med.sleepmanager.MainActivity
 import com.med.sleepmanager.api.SleepManagerStatusProvider
@@ -58,17 +57,15 @@ import com.med.sleepmanager.integration.connector.TailscaleConnector
 import com.med.sleepmanager.network.NetworkReadyGate
 import com.med.sleepmanager.protection.ClamshellMonitorRuntime
 import com.med.sleepmanager.protection.ClosedLidAdmin
+import com.med.sleepmanager.protection.ChargingSeparationController
+import com.med.sleepmanager.protection.ExternalDisplays
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.protection.PmicPowerButtonMonitor
 import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.BatterySaverPolicy
-import com.med.sleepmanager.rules.BatterySaverPowerEventDecision
 import com.med.sleepmanager.rules.BatterySaverRecoveryDecision
-import com.med.sleepmanager.rules.BatterySaverRestoreDecision
-import com.med.sleepmanager.rules.ChargingSeparationOwnedApplyDecision
 import com.med.sleepmanager.rules.ChargingSeparationPolicy
 import com.med.sleepmanager.rules.ChargingSeparationRecoveryDecision
-import com.med.sleepmanager.rules.ChargingSeparationRestoreDecision
 import com.med.sleepmanager.rules.ClamshellMonitoringPolicy
 import com.med.sleepmanager.rules.DockDisconnectDecision
 import com.med.sleepmanager.rules.HelperResultCorrelation
@@ -99,19 +96,12 @@ class SleepManagerService : Service() {
         private const val SYNC_STOP_POLL_INTERVAL_MS = 250L
         private const val SYNC_STOP_TIMEOUT_MS = 5_000L
         private const val BASIC_SYNC_FRESH_STATE_TIMEOUT_MS = 1_500L
-        private const val BASIC_SYNC_WAKE_RESTORE_CONFIRM_INTERVAL_MS = 250L
-        private const val BASIC_SYNC_WAKE_RESTORE_CONFIRM_TIMEOUT_MS = 5_000L
         private const val BASIC_SYNC_ACTIVE_FINISH_TIMEOUT_MS = 120_000L
         private const val BASIC_SYNC_ACTIVE_FINISH_POLL_MS = 500L
         private const val BASIC_SYNC_IDLE_STABILITY_MS = 3_000L
         private const val DEVICE_CONTROL_RESTORE_INTERVAL_MS = 500L
         private const val DEVICE_CONTROL_RESTORE_MAX_ATTEMPTS = 6
-        private const val TAILSCALE_VERIFY_INTERVAL_MS = 500L
-        private const val TAILSCALE_VERIFY_MAX_ATTEMPTS = 8
-        private const val TAILSCALE_WAKE_RETRY_AT_ATTEMPT = 4
-        private const val TAILSCALE_WAKE_MAX_ATTEMPTS = 12
         private const val SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS = 8_000L
-        private const val SYNCTHING_PRE_SLEEP_PROBE_TIMEOUT_MS = 1_500L
         private const val OWNED_BASIC_SYNC_RESTORE_INTERVAL_MS = 250L
         private const val OWNED_BASIC_SYNC_RESTORE_MAX_ATTEMPTS = 8
         private const val HELPER_RESTORE_RETRY_DELAY_MS = 2_000L
@@ -169,7 +159,15 @@ class SleepManagerService : Service() {
         SyncthingSleepSummaryState.NOT_MANAGED
     private val sleepCycleRuntimeState = SleepCycleRuntimeState()
     private val basicSyncPreSleepState = BasicSyncPreSleepState()
-    private val syncthingPreSleepState = SyncthingPreSleepState()
+    private val syncthingPreSleepProber by lazy {
+        SyncthingPreSleepProber(
+            handler = handler,
+            executor = syncStopProbeExecutor,
+            acquireWakeLock = ::acquireSleepTransitionWakeLock,
+            releaseWakeLock = ::releaseSleepTransitionWakeLock,
+            extraWakeLockMs = SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
+        )
+    }
 
     private val activeBasicSyncFinishRunnable = Runnable {
         pollActiveBasicSyncBeforeSleep()
@@ -183,9 +181,9 @@ class SleepManagerService : Service() {
                 TAG,
                 "Ignoring transient power disconnect; external power is still connected"
             )
-            handleExternalPowerChanged(connected = true)
+            batterySaver.onExternalPowerChanged(connected = true)
         } else {
-            handleExternalPowerChanged(connected = false)
+            batterySaver.onExternalPowerChanged(connected = false)
         }
     }
 
@@ -206,8 +204,29 @@ class SleepManagerService : Service() {
     private val helperRestoreRetryRunnable = Runnable {
         retryPendingHelperRestoreAcknowledgement()
     }
-    private val tailscaleVerificationState =
-        TailscaleVerificationRuntimeState()
+    private val tailscaleVerifier by lazy {
+        TailscaleVerifier(
+            context = this,
+            handler = handler,
+            acquireWakeLock = ::acquireSleepTransitionWakeLock,
+            releaseWakeLock = ::releaseSleepTransitionWakeLock,
+            isDisableRestoreRequested = { disableRestoreState.isRequested },
+            onSleepVerificationFinished = ::continueAfterTailscaleSleepVerification,
+            onWakeReconnectVerified = {
+                val complete = SleepCycleStore.completeIfRestored(this)
+                if (disableRestoreState.isRequested && !complete) {
+                    finishDisableRestoreIfRequested(forceStop = true)
+                } else {
+                    finishDisableRestoreIfRequested()
+                }
+            },
+            onWakeRetriesExhausted = {
+                finishDisableRestoreIfRequested(
+                    forceStop = disableRestoreState.isRequested
+                )
+            }
+        )
+    }
     private var initialScreenStateApplied = false
     private var syncMaintenanceRunner: SyncMaintenanceRunner? = null
     private val wakeTransitionSyncState = WakeTransitionSyncState()
@@ -217,9 +236,21 @@ class SleepManagerService : Service() {
         DeviceControlRestoreRetryState()
     private val disableRestoreState = DisableRestoreRuntimeState()
 
-    private var basicSyncWakeRestoreStartedAt = 0L
-    private val basicSyncWakeRestoreRunnable = Runnable {
-        verifyPendingBasicSyncRestore()
+    private val basicSyncWakeRestorer by lazy {
+        BasicSyncWakeRestorer(
+            context = this,
+            handler = handler,
+            isDisableRestoreRequested = { disableRestoreState.isRequested },
+            onRestoreConfirmed = {
+                SleepCycleStore.completeIfRestored(this)
+                finishDisableRestoreIfRequested()
+            },
+            onRestoreNotConfirmed = {
+                finishDisableRestoreIfRequested(
+                    forceStop = disableRestoreState.isRequested
+                )
+            }
+        )
     }
 
     private val ownedBasicSyncRestoreRunnable = Runnable {
@@ -491,6 +522,24 @@ class SleepManagerService : Service() {
         getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
     }
 
+    private val batterySaver by lazy {
+        BatterySaverController(
+            context = this,
+            isEffectivelySleeping = ::isEffectivelySleepingNow,
+            isRealWake = ::isRealWakeNow
+        )
+    }
+
+    private val externalDisplays by lazy { ExternalDisplays(displayManager) }
+
+    private val chargingSeparation by lazy {
+        ChargingSeparationController(
+            context = this,
+            isLidClosed = { clamshellLidState.isClosed },
+            isExternalDisplayConnected = { externalDisplays.hasConnected() }
+        )
+    }
+
     private val closedLidAdminComponent by lazy {
         ClosedLidAdmin.component(this)
     }
@@ -503,14 +552,6 @@ class SleepManagerService : Service() {
 
     private val sleepRadioRunnable = Runnable {
         continueSleepRadioAfterSyncStop()
-    }
-
-    private val tailscaleSleepVerifyRunnable = Runnable {
-        verifyTailscaleSleepDisconnect()
-    }
-
-    private val tailscaleWakeVerifyRunnable = Runnable {
-        verifyTailscaleWakeReconnect()
     }
 
     private val closedLidGuardRunnable = Runnable {
@@ -549,7 +590,7 @@ class SleepManagerService : Service() {
                         externalPowerDisconnectRecheckRunnable
                     )
                     BatterySleepStore.noteCharging(this@SleepManagerService)
-                    handleExternalPowerChanged(connected = true)
+                    batterySaver.onExternalPowerChanged(connected = true)
                 }
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     handler.removeCallbacks(
@@ -869,7 +910,7 @@ class SleepManagerService : Service() {
                 BatterySaverRecoveryDecision.NOTHING -> Unit
 
                 BatterySaverRecoveryDecision.RESTORE_PREVIOUS -> {
-                    val restored = restoreOwnedBatterySaver("Recovery")
+                    val restored = batterySaver.restoreOwned("Recovery")
                     if (
                         restored &&
                         externalPowerConnected == true &&
@@ -901,7 +942,7 @@ class SleepManagerService : Service() {
             !DeviceControlStore.batterySaver(this).owned &&
             DeviceControlStore.batterySaverDeferredForExternalPower(this)
         ) {
-            handleExternalPowerChanged(
+            batterySaver.onExternalPowerChanged(
                 connected =
                     DeviceControlController.externalPowerConnected(this)
             )
@@ -917,7 +958,7 @@ class SleepManagerService : Service() {
             val lidClosed =
                 manageWithLid && lidSupported && clamshellLidState.isClosed
             val externalDisplayConnected =
-                if (lidClosed) hasExternalDisplayConnected() else false
+                if (lidClosed) externalDisplays.hasConnected() else false
             val shouldRemainOff =
                 ChargingSeparationPolicy.shouldRemainDisabledDuringRecovery(
                     manageWithLid = manageWithLid,
@@ -943,7 +984,7 @@ class SleepManagerService : Service() {
                 ChargingSeparationRecoveryDecision.ALREADY_DISABLED -> Unit
 
                 ChargingSeparationRecoveryDecision.RESTORE_PREVIOUS ->
-                    restoreOwnedChargingSeparation("Recovery")
+                    chargingSeparation.restoreOwned("Recovery")
 
                 ChargingSeparationRecoveryDecision.REAPPLY_DISABLED -> {
                     if (
@@ -1154,9 +1195,9 @@ class SleepManagerService : Service() {
         handler.removeCallbacks(ownedDeviceControlRestoreRunnable)
 
         val batteryRestored =
-            restoreOwnedBatterySaver("Disable")
+            batterySaver.restoreOwned("Disable")
         val chargingRestored =
-            restoreOwnedChargingSeparation("Disable")
+            chargingSeparation.restoreOwned("Disable")
 
         if (
             deviceControlRestoreRetryState.begin(
@@ -1177,9 +1218,9 @@ class SleepManagerService : Service() {
         }
 
         val batteryRestored =
-            restoreOwnedBatterySaver("Disable retry")
+            batterySaver.restoreOwned("Disable retry")
         val chargingRestored =
-            restoreOwnedChargingSeparation("Disable retry")
+            chargingSeparation.restoreOwned("Disable retry")
 
         when (
             deviceControlRestoreRetryState.onRetryResult(
@@ -1234,7 +1275,7 @@ class SleepManagerService : Service() {
         )
         wakeTransitionSyncState.clear()
         SyncTransitionStore.clear(this)
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
         raOfflineProxyCoordinator?.cancelSleepGate(
             clearPersistedState = true
         )
@@ -1251,10 +1292,10 @@ class SleepManagerService : Service() {
 
         startOwnedDeviceControlRestoreForDisable()
         maybeRestoreOwnedBasicSyncState()
-        prepareTailscaleVerificationForWake()
+        tailscaleVerifier.prepareForWake()
         restorePendingJamesDsp()
         restorePendingKeyMapper()
-        restorePendingBasicSync()
+        basicSyncWakeRestorer.restorePending()
         restorePendingRaOfflineProxyImmediately()
 
         var cycle = SleepCycleStore.current(this)
@@ -1368,7 +1409,7 @@ class SleepManagerService : Service() {
     }
 
     private fun onScreenOff() {
-        resetBasicSyncWakeRestoreConfirmation()
+        basicSyncWakeRestorer.reset()
         closedLidState.clearSleepRequestPending()
 
         if (sleepCycleRuntimeState.consumeFalseWakeResleepPending()) {
@@ -1421,7 +1462,7 @@ class SleepManagerService : Service() {
             val radioSleepPending =
                 helperSleepPending || directRadioSleepPending
             val batterySaverWillEnable =
-                batterySaverWillEnableForSleep()
+                batterySaver.willEnableForSleep()
             val syncthingStopPending =
                 SleepCycleStore.hasConnectorChange(
                     this,
@@ -1433,7 +1474,7 @@ class SleepManagerService : Service() {
                     BasicSyncConnector.id
                 )
             val tailscaleVerificationPending =
-                isTailscaleSleepVerificationPending()
+                tailscaleVerifier.isSleepVerificationPending()
 
             if (
                 RaOfflineProxySleepStore.isPendingForCycle(
@@ -1503,7 +1544,7 @@ class SleepManagerService : Service() {
                         TAG,
                         "Recovered pending sleep transaction; resuming Tailscale verification before disruptive sleep actions"
                     )
-                    scheduleTailscaleSleepVerification(resetAttempts = true)
+                    tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
                 } else {
                     scheduleSleepRadioStopCheck(0L)
                     Log.i(
@@ -1516,7 +1557,7 @@ class SleepManagerService : Service() {
 
             if (tailscaleVerificationPending) {
                 Log.i(TAG, "Recovered pending Tailscale disconnect verification")
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
                 return
             }
 
@@ -1825,70 +1866,20 @@ class SleepManagerService : Service() {
             return
         }
 
-        val generation = syncthingPreSleepState.nextProbeGeneration()
-        val packageName = target.packageName
-
-        acquireSleepTransitionWakeLock(
-            SYNCTHING_PRE_SLEEP_PROBE_TIMEOUT_MS +
-                SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
-        )
-
-        val scheduled =
-            runCatching {
-                syncStopProbeExecutor.execute {
-                    val probe =
-                        runCatching {
-                            SyncthingConnector.probeBeforeSleep(packageName)
-                        }.getOrElse { error ->
-                            Log.w(
-                                TAG,
-                                "Syncthing pre-sleep probe failed for $packageName",
-                                error
-                            )
-                            SyncthingConnector.PreSleepProbe(
-                                packageName = packageName,
-                                state = SyncthingConnector.PreSleepState.UNKNOWN
-                            )
-                        }
-
-                    handler.post {
-                        if (!syncthingPreSleepState.isCurrent(generation)) {
-                            return@post
-                        }
-
-                        if (
-                            !isEffectivelySleepingNow() ||
-                            !AppPreferences.isEnabled(this) ||
-                            !sleepCycleRuntimeState.actionsApplied
-                        ) {
-                            releaseSleepTransitionWakeLock()
-                            return@post
-                        }
-
-                        releaseSleepTransitionWakeLock()
-                        applyFreshSleepActions(
-                            keepBasicSyncStopped = keepBasicSyncStopped,
-                            syncthingPreSleepProbe = probe
-                        )
-                    }
-                }
-                true
-            }.getOrElse { error ->
-                Log.e(TAG, "Unable to schedule Syncthing pre-sleep probe", error)
-                false
+        syncthingPreSleepProber.probe(
+            packageName = target.packageName,
+            shouldContinue = {
+                isEffectivelySleepingNow() &&
+                    AppPreferences.isEnabled(this) &&
+                    sleepCycleRuntimeState.actionsApplied
+            },
+            onResult = { probe ->
+                applyFreshSleepActions(
+                    keepBasicSyncStopped = keepBasicSyncStopped,
+                    syncthingPreSleepProbe = probe
+                )
             }
-
-        if (!scheduled) {
-            releaseSleepTransitionWakeLock()
-            applyFreshSleepActions(
-                keepBasicSyncStopped = keepBasicSyncStopped,
-                syncthingPreSleepProbe =
-                    SyncthingConnector.PreSleepProbe(
-                        packageName = packageName,
-                        state = SyncthingConnector.PreSleepState.UNKNOWN
-                    )
-            )
-        }
+        )
     }
 
     private fun applyFreshSleepActions(
@@ -1926,7 +1917,7 @@ class SleepManagerService : Service() {
         val helperAvailable =
             radiosManaged && radioBackend == RadioBackend.HELPER
         val batterySaverWillEnable =
-            batterySaverWillEnableForSleep()
+            batterySaver.willEnableForSleep()
 
         val cycle = SleepCycleStore.begin(
             context = this,
@@ -2099,7 +2090,7 @@ class SleepManagerService : Service() {
             } else {
                 basicSyncResult?.changed == true
             }
-        val tailscaleVerificationPending = isTailscaleSleepVerificationPending()
+        val tailscaleVerificationPending = tailscaleVerifier.isSleepVerificationPending()
         val waitForManagedStops =
             SleepWakePolicy
                 .shouldWaitForManagedStopsBeforeDisruptiveSleepAction(
@@ -2157,13 +2148,13 @@ class SleepManagerService : Service() {
                     TAG,
                     "Waiting for Tailscale disconnect verification before disruptive sleep actions"
                 )
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
             } else {
                 scheduleSleepRadioStopCheck()
             }
         } else {
             if (tailscaleVerificationPending) {
-                scheduleTailscaleSleepVerification(resetAttempts = true)
+                tailscaleVerifier.scheduleSleepVerification(resetAttempts = true)
             }
 
             applySleepConnectivityAfterRaOfflineProxyGate(
@@ -2187,28 +2178,6 @@ class SleepManagerService : Service() {
     private fun syncThenStopAvailable(): Boolean =
         AppPreferences.syncThenStopOnSleepWake(this) &&
             ManagedSyncProviders.completionReady(this)
-
-    private fun batterySaverWillEnableForSleep(): Boolean {
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        if (!manageEnabled) return false
-
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        if (!controlSupported) return false
-
-        val owned = DeviceControlStore.batterySaver(this)
-        if (owned.owned) return false
-
-        return BatterySaverPolicy.shouldEnableForSleep(
-            manageEnabled = manageEnabled,
-            controlSupported = controlSupported,
-            owned = false,
-            currentlyEnabled =
-                DeviceControlController.batterySaverEnabled(this),
-            externalPowerConnected =
-                DeviceControlController.externalPowerConnected(this)
-        )
-    }
 
     private fun initializeSleepStopWait(
         elapsedBeforeRecoveryMs: Long = 0L
@@ -2522,7 +2491,7 @@ class SleepManagerService : Service() {
         wifi: Boolean,
         bluetooth: Boolean
     ) {
-        applyBatterySaverForSleep()
+        batterySaver.applyForSleep()
 
         val cycle = SleepCycleStore.current(this)
         if (!(wifi || bluetooth) || !cycle.active) {
@@ -2598,279 +2567,6 @@ class SleepManagerService : Service() {
         }
     }
 
-    private fun applyBatterySaverForSleep() {
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        if (!manageEnabled) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        if (!controlSupported) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        val owned = DeviceControlStore.batterySaver(this)
-        if (owned.owned) return
-
-        val previous = DeviceControlController.batterySaverEnabled(this)
-        val externalPowerConnected =
-            DeviceControlController.externalPowerConnected(this)
-        if (
-            !BatterySaverPolicy.shouldEnableForSleep(
-                manageEnabled = manageEnabled,
-                controlSupported = controlSupported,
-                owned = false,
-                currentlyEnabled = previous,
-                externalPowerConnected = externalPowerConnected
-            )
-        ) {
-            if (externalPowerConnected && !previous) {
-                DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                    this,
-                    deferred = true
-                )
-                Log.i(
-                    TAG,
-                    "Battery Saver skipped for sleep: external power connected"
-                )
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Sleep → Battery Saver deferred · external power"
-                )
-            } else {
-                DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                    this,
-                    deferred = false
-                )
-            }
-            return
-        }
-
-        DeviceControlStore.setBatterySaverDeferredForExternalPower(
-            this,
-            deferred = false
-        )
-
-        // Persist ownership before the privileged call. If the process dies
-        // immediately after the toggle, wake recovery still knows what to undo.
-        DeviceControlStore.takeBatterySaverOwnership(
-            this,
-            previous = false
-        )
-
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
-            Log.i(TAG, "Battery Saver enabled for sleep")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Battery Saver enabled"
-            )
-        } else {
-            DeviceControlStore.clearBatterySaverOwnership(this)
-            Log.w(TAG, "Unable to enable Battery Saver for sleep")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Battery Saver enable failed"
-            )
-        }
-    }
-
-    private fun handleExternalPowerChanged(connected: Boolean) {
-        val effectivelySleeping = isEffectivelySleepingNow()
-        val manageEnabled = AppPreferences.manageBatterySaver(this)
-        val controlSupported =
-            DeviceControlController.supportsBatterySaverControl(this)
-        val deferred =
-            DeviceControlStore.batterySaverDeferredForExternalPower(this)
-        val owned = DeviceControlStore.batterySaver(this)
-        val current = DeviceControlController.batterySaverEnabled(this)
-
-        if (!effectivelySleeping) {
-            DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                this,
-                deferred = false
-            )
-            return
-        }
-
-        when (
-            BatterySaverPolicy.powerEventDecision(
-                manageEnabled = manageEnabled,
-                controlSupported = controlSupported,
-                effectivelySleeping = true,
-                externalPowerConnected = connected,
-                deferredForExternalPower = deferred,
-                owned = owned.owned,
-                previous = owned.previous,
-                currentlyEnabled = current
-            )
-        ) {
-            BatterySaverPowerEventDecision.NOTHING -> {
-                if (!manageEnabled && deferred) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = false
-                    )
-                }
-            }
-
-            BatterySaverPowerEventDecision.ENABLE_SLEEP_STATE -> {
-                DeviceControlStore.takeBatterySaverOwnership(
-                    this,
-                    previous = current
-                )
-                if (DeviceControlController.setBatterySaverEnabled(true)) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = false
-                    )
-                    Log.i(
-                        TAG,
-                        "External power disconnected during sleep -> Battery Saver enabled"
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power disconnected → Battery Saver enabled"
-                    )
-                } else {
-                    DeviceControlStore.clearBatterySaverOwnership(this)
-                    Log.w(
-                        TAG,
-                        "Unable to enable Battery Saver after external power disconnect"
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power disconnected → Battery Saver enable failed"
-                    )
-                }
-            }
-
-            BatterySaverPowerEventDecision.RESTORE_PREVIOUS -> {
-                val restored =
-                    restoreOwnedBatterySaver("External power connected")
-                if (
-                    restored &&
-                    manageEnabled &&
-                    owned.owned &&
-                    !owned.previous
-                ) {
-                    DeviceControlStore.setBatterySaverDeferredForExternalPower(
-                        this,
-                        deferred = true
-                    )
-                    DiagnosticsStateStore.recordEvent(
-                        this,
-                        "Sleep power connected → Battery Saver deferred"
-                    )
-                }
-            }
-        }
-    }
-
-    private fun restoreOwnedBatterySaver(reason: String): Boolean {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned) return true
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        when (
-            BatterySaverPolicy.restoreDecision(
-                owned = true,
-                previous = owned.previous,
-                current = current
-            )
-        ) {
-            BatterySaverRestoreDecision.NOTHING_TO_RESTORE -> return true
-
-            BatterySaverRestoreDecision.CLEAR_OWNERSHIP -> {
-                DeviceControlStore.clearBatterySaverOwnership(this)
-                return true
-            }
-
-            BatterySaverRestoreDecision.RESTORE_PREVIOUS -> Unit
-        }
-
-        val restored =
-            DeviceControlController.setBatterySaverEnabled(
-                owned.previous
-            )
-        if (restored) {
-            DeviceControlStore.clearBatterySaverOwnership(this)
-            Log.i(TAG, "Battery Saver restored after $reason")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Battery Saver restored"
-            )
-        } else {
-            Log.w(TAG, "Battery Saver restore failed after $reason")
-            SleepCycleStore.markRestoreProblem(
-                this,
-                "Battery Saver restore is still pending."
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Battery Saver restore failed"
-            )
-        }
-        return restored
-    }
-
-    private fun temporarilyRestoreBatterySaverForMaintenance(): Boolean {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned || owned.previous) return false
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        if (
-            !BatterySaverPolicy.shouldTemporarilyRestoreForMaintenance(
-                owned = true,
-                previous = false,
-                current = current
-            )
-        ) {
-            return false
-        }
-
-        val restored =
-            DeviceControlController.setBatterySaverEnabled(false)
-        if (restored) {
-            Log.i(TAG, "Battery Saver temporarily restored for periodic sync")
-        }
-        return restored
-    }
-
-    private fun reapplyBatterySaverAfterMaintenance() {
-        val owned = DeviceControlStore.batterySaver(this)
-        if (!owned.owned || owned.previous) return
-
-        val isRealWake = isRealWakeNow()
-        if (isRealWake) return
-
-        val current = DeviceControlController.batterySaverEnabled(this)
-        if (
-            !BatterySaverPolicy.shouldReapplyAfterMaintenance(
-                owned = true,
-                previous = false,
-                isRealWake = false,
-                current = current
-            )
-        ) {
-            return
-        }
-
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
-            Log.i(TAG, "Battery Saver re-enabled after periodic sync")
-        } else {
-            Log.w(TAG, "Unable to re-enable Battery Saver after periodic sync")
-        }
-    }
-
     private fun shouldMonitorLid(): Boolean {
         val lidSupported = LidMonitor.isSupported()
         if (!lidSupported) return false
@@ -2895,240 +2591,10 @@ class SleepManagerService : Service() {
         )
     }
 
-    private fun applyClosedLidChargingSeparation(reason: String) {
-        val manageChargingSeparation =
-            AppPreferences.manageChargingSeparationWithLid(this)
-        val lidSupported = LidMonitor.isSupported()
-        val chargingControlSupported =
-            DeviceControlController.supportsChargingSeparationControl(this)
-        val dockBypass =
-            manageChargingSeparation &&
-                lidSupported &&
-                chargingControlSupported &&
-                clamshellLidState.isClosed &&
-                hasExternalDisplayConnected()
-
-        if (dockBypass) {
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed dock → Charging Separation unchanged"
-            )
-        }
-
-        if (
-            !manageChargingSeparation ||
-            !lidSupported ||
-            !chargingControlSupported ||
-            !clamshellLidState.isClosed ||
-            dockBypass
-        ) {
-            restoreOwnedChargingSeparation(reason)
-            return
-        }
-
-        val existingOwnership =
-            DeviceControlStore.chargingSeparation(this)
-        if (existingOwnership.owned) {
-            val current =
-                DeviceControlController.chargingSeparationState(this)
-            when (
-                ChargingSeparationPolicy.ownedApplyDecision(
-                    previous = existingOwnership.previous,
-                    current = current
-                )
-            ) {
-                ChargingSeparationOwnedApplyDecision.ALREADY_DISABLED ->
-                    return
-
-                ChargingSeparationOwnedApplyDecision.REAPPLY_DISABLED -> {
-                    if (
-                        DeviceControlController
-                            .setChargingSeparationEnabled(false)
-                    ) {
-                        Log.i(
-                            TAG,
-                            "Charging Separation sleep state re-applied ($reason)"
-                        )
-                    } else {
-                        Log.w(
-                            TAG,
-                            "Charging Separation ownership exists but OFF state could not be confirmed ($reason)"
-                        )
-                    }
-                }
-
-                ChargingSeparationOwnedApplyDecision.CANNOT_CONFIRM_DISABLED -> {
-                    Log.w(
-                        TAG,
-                        "Charging Separation ownership exists but OFF state could not be confirmed ($reason)"
-                    )
-                }
-            }
-            return
-        }
-
-        val previous =
-            DeviceControlController.chargingSeparationState(this)
-        if (
-            !ChargingSeparationPolicy.shouldTakeOwnershipAndDisable(
-                current = previous
-            )
-        ) {
-            return
-        }
-
-        DeviceControlStore.takeChargingSeparationOwnership(
-            this,
-            previous = true
-        )
-
-        if (DeviceControlController.setChargingSeparationEnabled(false)) {
-            Log.i(
-                TAG,
-                "Charging Separation disabled while lid is closed ($reason)"
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed → Charging Separation disabled"
-            )
-        } else {
-            DeviceControlStore.clearChargingSeparationOwnership(this)
-            Log.w(TAG, "Unable to disable Charging Separation")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed → Charging Separation disable failed"
-            )
-        }
-    }
-
-    private fun restoreOwnedChargingSeparation(reason: String): Boolean {
-        val owned = DeviceControlStore.chargingSeparation(this)
-        if (!owned.owned) return true
-
-        val current =
-            DeviceControlController.chargingSeparationState(this)
-        when (
-            ChargingSeparationPolicy.restoreDecision(
-                owned = true,
-                previous = owned.previous,
-                current = current
-            )
-        ) {
-            ChargingSeparationRestoreDecision.NOTHING_TO_RESTORE ->
-                return true
-
-            ChargingSeparationRestoreDecision.CLEAR_OWNERSHIP -> {
-                DeviceControlStore.clearChargingSeparationOwnership(this)
-                return true
-            }
-
-            ChargingSeparationRestoreDecision.RESTORE_PREVIOUS -> Unit
-        }
-
-        val restored =
-            DeviceControlController.setChargingSeparationEnabled(
-                owned.previous
-            )
-        if (restored) {
-            DeviceControlStore.clearChargingSeparationOwnership(this)
-            Log.i(TAG, "Charging Separation restored ($reason)")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Charging Separation restored"
-            )
-        } else {
-            Log.w(TAG, "Charging Separation restore failed ($reason)")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Charging Separation restore failed"
-            )
-        }
-        return restored
-    }
-
-    private fun isTailscaleSleepVerificationPending(): Boolean =
-        SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-            ?.restoreToken == TailscaleConnector.TOKEN_VERIFY_DISCONNECT
-
-    private fun prepareTailscaleVerificationForWake() {
-        if (!isTailscaleSleepVerificationPending()) return
-
-        tailscaleVerificationState.markWakeRestoreNeeded()
-        scheduleTailscaleSleepVerification(resetAttempts = true)
-        Log.i(TAG, "Tailscale disconnect verification continuing during wake")
-    }
-
-    private fun scheduleTailscaleSleepVerification(resetAttempts: Boolean) {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        if (resetAttempts) {
-            tailscaleVerificationState.resetSleepAttempts()
-        }
-
-        acquireSleepTransitionWakeLock(
-            TAILSCALE_VERIFY_INTERVAL_MS *
-                (TAILSCALE_VERIFY_MAX_ATTEMPTS + 2)
-        )
-        handler.postDelayed(
-            tailscaleSleepVerifyRunnable,
-            TAILSCALE_VERIFY_INTERVAL_MS
-        )
-    }
-
-    private fun verifyTailscaleSleepDisconnect() {
-        val change =
-            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-                ?: return releaseSleepTransitionWakeLock()
-
-        if (change.restoreToken != TailscaleConnector.TOKEN_VERIFY_DISCONNECT) {
-            releaseSleepTransitionWakeLock()
-            return
-        }
-
-        if (!TailscaleController.isConnected(this)) {
-            SleepCycleStore.recordConnectorChange(
-                this,
-                TailscaleConnector.id,
-                TailscaleConnector.TOKEN_RESTORE
-            )
-            Log.i(TAG, "Tailscale disconnect verified")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Sleep → Tailscale disconnected"
-            )
-            continueAfterTailscaleSleepVerification()
-            return
-        }
-
-        val sleepVerifyAttempts =
-            tailscaleVerificationState.incrementSleepAttempts()
-        if (sleepVerifyAttempts < TAILSCALE_VERIFY_MAX_ATTEMPTS) {
-            handler.postDelayed(
-                tailscaleSleepVerifyRunnable,
-                TAILSCALE_VERIFY_INTERVAL_MS
-            )
-            return
-        }
-
-        SleepCycleStore.clearConnectorChange(this, TailscaleConnector.id)
-        Log.i(
-            TAG,
-            "Tailscale disconnect not verified; no restore will be scheduled"
-        )
-        DiagnosticsStateStore.recordEvent(
-            this,
-            "Sleep → Tailscale unchanged"
-        )
-        continueAfterTailscaleSleepVerification()
-    }
-
+    /** Called by [TailscaleVerifier] once a sleep disconnect is settled. */
     private fun continueAfterTailscaleSleepVerification() {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        tailscaleVerificationState.resetSleepAttempts()
-        releaseSleepTransitionWakeLock()
-
         val realWake = isRealWakeNow()
-        val needsWakeRestore =
-            tailscaleVerificationState.consumeWakeRestoreNeeded()
+        val needsWakeRestore = tailscaleVerifier.consumeWakeRestoreNeeded()
 
         if (realWake || needsWakeRestore) {
             sleepStopWaitState.clearPendingActions()
@@ -3151,12 +2617,6 @@ class SleepManagerService : Service() {
         } else {
             SleepCycleStore.completeIfRestored(this)
         }
-    }
-
-    private fun cancelTailscaleVerification() {
-        handler.removeCallbacks(tailscaleSleepVerifyRunnable)
-        handler.removeCallbacks(tailscaleWakeVerifyRunnable)
-        tailscaleVerificationState.reset()
     }
 
     private fun restorePendingKeyMapper() {
@@ -3210,148 +2670,6 @@ class SleepManagerService : Service() {
         }
     }
 
-    private fun resetBasicSyncWakeRestoreConfirmation() {
-        handler.removeCallbacks(basicSyncWakeRestoreRunnable)
-        basicSyncWakeRestoreStartedAt = 0L
-    }
-
-    private fun restorePendingBasicSync() {
-        val change =
-            SleepCycleStore.connectorChange(this, BasicSyncConnector.id)
-                ?: run {
-                    resetBasicSyncWakeRestoreConfirmation()
-                    return
-                }
-
-        val wakeResult =
-            BasicSyncConnector.wake(this, change.restoreToken)
-
-        if (!wakeResult.success) {
-            resetBasicSyncWakeRestoreConfirmation()
-            SleepCycleStore.markRestoreProblem(
-                this,
-                "BasicSync restore is still pending: ${wakeResult.detail}."
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                if (disableRestoreState.isRequested) {
-                    "Disable → BasicSync restore pending"
-                } else {
-                    "Wake → BasicSync restore pending"
-                }
-            )
-            Log.w(TAG, "BasicSync restore failed; preserving transaction")
-            return
-        }
-
-        val restoreTarget =
-            BasicSyncConnector.restoreTargetName(change.restoreToken)
-
-        if (!BasicSyncController.supportsStateApi(this)) {
-            SleepCycleStore.clearConnectorChange(this, BasicSyncConnector.id)
-            if (!disableRestoreState.isRequested) {
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Wake → BasicSync restored · $restoreTarget"
-                )
-            }
-            Log.i(
-                TAG,
-                "BasicSync restore sent without state API confirmation: $restoreTarget"
-            )
-            return
-        }
-
-        BasicSyncController.startStateObserver(this)
-        resetBasicSyncWakeRestoreConfirmation()
-        basicSyncWakeRestoreStartedAt = System.currentTimeMillis()
-        BasicSyncController.requestStateBroadcast(this)
-        handler.postDelayed(
-            basicSyncWakeRestoreRunnable,
-            BASIC_SYNC_WAKE_RESTORE_CONFIRM_INTERVAL_MS
-        )
-        Log.i(
-            TAG,
-            "BasicSync restore sent: $restoreTarget; awaiting state confirmation"
-        )
-    }
-
-    private fun verifyPendingBasicSyncRestore() {
-        val change =
-            SleepCycleStore.connectorChange(this, BasicSyncConnector.id)
-                ?: run {
-                    resetBasicSyncWakeRestoreConfirmation()
-                    return
-                }
-
-        val restoreTarget =
-            BasicSyncConnector.restoreTargetName(change.restoreToken)
-        val state = BasicSyncController.lastObservedState()
-
-        if (
-            BasicSyncConnector.restoreConfirmed(
-                change.restoreToken,
-                state
-            )
-        ) {
-            SleepCycleStore.clearConnectorChange(this, BasicSyncConnector.id)
-            resetBasicSyncWakeRestoreConfirmation()
-
-            if (!disableRestoreState.isRequested) {
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Wake → BasicSync restored · $restoreTarget"
-                )
-            }
-            Log.i(
-                TAG,
-                "BasicSync restore confirmed: $restoreTarget " +
-                    "runState=${state?.runState}"
-            )
-            SleepCycleStore.completeIfRestored(this)
-            finishDisableRestoreIfRequested()
-            return
-        }
-
-        val startedAt =
-            basicSyncWakeRestoreStartedAt.takeIf { it > 0L }
-                ?: System.currentTimeMillis().also {
-                    basicSyncWakeRestoreStartedAt = it
-                }
-        val elapsed = System.currentTimeMillis() - startedAt
-
-        if (elapsed >= BASIC_SYNC_WAKE_RESTORE_CONFIRM_TIMEOUT_MS) {
-            resetBasicSyncWakeRestoreConfirmation()
-            SleepCycleStore.markRestoreProblem(
-                this,
-                "BasicSync restore is still pending: $restoreTarget was not confirmed."
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                if (disableRestoreState.isRequested) {
-                    "Disable → BasicSync restore pending · $restoreTarget not confirmed"
-                } else {
-                    "Wake → BasicSync restore pending · $restoreTarget not confirmed"
-                }
-            )
-            Log.w(
-                TAG,
-                "BasicSync restore not confirmed; preserving transaction " +
-                    "target=$restoreTarget state=$state"
-            )
-            finishDisableRestoreIfRequested(
-                forceStop = disableRestoreState.isRequested
-            )
-            return
-        }
-
-        BasicSyncController.requestStateBroadcast(this)
-        handler.postDelayed(
-            basicSyncWakeRestoreRunnable,
-            BASIC_SYNC_WAKE_RESTORE_CONFIRM_INTERVAL_MS
-        )
-    }
-
     private fun hasPendingNetworkConnectorRestore(): Boolean {
         val syncthingPending =
             SleepCycleStore.hasConnectorChange(
@@ -3364,78 +2682,6 @@ class SleepManagerService : Service() {
                 TailscaleConnector.id
             )?.restoreToken == TailscaleConnector.TOKEN_RESTORE
         return syncthingPending || tailscalePending
-    }
-
-    private fun scheduleTailscaleWakeVerification() {
-        handler.removeCallbacks(tailscaleWakeVerifyRunnable)
-        tailscaleVerificationState.resetWakeAttempts()
-        handler.postDelayed(
-            tailscaleWakeVerifyRunnable,
-            TAILSCALE_VERIFY_INTERVAL_MS
-        )
-    }
-
-    private fun verifyTailscaleWakeReconnect() {
-        val change =
-            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
-                ?: return
-
-        if (change.restoreToken != TailscaleConnector.TOKEN_RESTORE) {
-            return
-        }
-
-        if (TailscaleController.isConnected(this)) {
-            SleepCycleStore.clearConnectorChange(this, TailscaleConnector.id)
-            Log.i(TAG, "Tailscale reconnect verified")
-
-            if (!disableRestoreState.isRequested) {
-                DiagnosticsStateStore.recordEvent(
-                    this,
-                    "Wake → Tailscale restored"
-                )
-            }
-
-            val complete = SleepCycleStore.completeIfRestored(this)
-            if (disableRestoreState.isRequested && !complete) {
-                finishDisableRestoreIfRequested(forceStop = true)
-            } else {
-                finishDisableRestoreIfRequested()
-            }
-            return
-        }
-
-        val wakeVerifyAttempts =
-            tailscaleVerificationState.incrementWakeAttempts()
-
-        if (
-            wakeVerifyAttempts ==
-            TAILSCALE_WAKE_RETRY_AT_ATTEMPT
-        ) {
-            val retrySent = TailscaleController.sendConnect(this)
-            Log.i(
-                TAG,
-                "Tailscale reconnect still pending -> CONNECT retry sent=$retrySent"
-            )
-        }
-
-        if (wakeVerifyAttempts < TAILSCALE_WAKE_MAX_ATTEMPTS) {
-            handler.postDelayed(
-                tailscaleWakeVerifyRunnable,
-                TAILSCALE_VERIFY_INTERVAL_MS
-            )
-            return
-        }
-
-        Log.w(TAG, "Tailscale reconnect not verified; restore remains pending")
-        DiagnosticsStateStore.recordEvent(
-            this,
-            if (disableRestoreState.isRequested) {
-                "Disable → Tailscale restore pending · retries exhausted"
-            } else {
-                "Wake → Tailscale restore pending · retries exhausted"
-            }
-        )
-        finishDisableRestoreIfRequested(forceStop = disableRestoreState.isRequested)
     }
 
     private fun handlePeriodicSyncAlarm() {
@@ -3496,7 +2742,7 @@ class SleepManagerService : Service() {
         }
 
         val batterySaverTemporarilyRestored =
-            temporarilyRestoreBatterySaverForMaintenance()
+            batterySaver.temporarilyRestoreForMaintenance()
 
         val started =
             syncRunner().start(
@@ -3508,7 +2754,7 @@ class SleepManagerService : Service() {
                 )
 
                 if (batterySaverTemporarilyRestored) {
-                    reapplyBatterySaverAfterMaintenance()
+                    batterySaver.reapplyAfterMaintenance()
                 }
 
                 val stillSleeping = isEffectivelySleepingNow()
@@ -3529,7 +2775,7 @@ class SleepManagerService : Service() {
 
         if (!started) {
             if (batterySaverTemporarilyRestored) {
-                reapplyBatterySaverAfterMaintenance()
+                batterySaver.reapplyAfterMaintenance()
             }
             SyncMaintenanceScheduler.scheduleNext(this)
         }
@@ -3691,7 +2937,7 @@ class SleepManagerService : Service() {
             this,
             deferred = false
         )
-        restoreOwnedBatterySaver("Wake")
+        batterySaver.restoreOwned("Wake")
 
         SyncMaintenanceScheduler.cancel(this)
         cancelSyncMaintenance(restoreSleepWifi = false)
@@ -3720,13 +2966,13 @@ class SleepManagerService : Service() {
         }
 
         clearPendingSleepStopWait()
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
         releaseSleepTransitionWakeLock()
 
         sleepCycleRuntimeState.clearActionsApplied()
 
-        if (isTailscaleSleepVerificationPending()) {
-            prepareTailscaleVerificationForWake()
+        if (tailscaleVerifier.isSleepVerificationPending()) {
+            tailscaleVerifier.prepareForWake()
         }
 
         restorePendingJamesDsp()
@@ -3743,7 +2989,7 @@ class SleepManagerService : Service() {
                 "Wake sync mode active; BasicSync restore token cleared"
             )
         } else {
-            restorePendingBasicSync()
+            basicSyncWakeRestorer.restorePending()
         }
 
         var cycle = SleepCycleStore.current(this)
@@ -4052,7 +3298,7 @@ class SleepManagerService : Service() {
                             "Tailscale CONNECT sent -> waiting for VPN verification"
                         )
                         tailscaleVerificationScheduled = true
-                        scheduleTailscaleWakeVerification()
+                        tailscaleVerifier.scheduleWakeVerification()
                     } else {
                         restoreFailed = true
                         SleepCycleStore.markRestoreProblem(
@@ -4092,7 +3338,7 @@ class SleepManagerService : Service() {
 
     private fun refreshLidMonitor() {
         if (!shouldMonitorLid()) {
-            restoreOwnedChargingSeparation("Lid automation disabled")
+            chargingSeparation.restoreOwned("Lid automation disabled")
             stopLidMonitor()
             return
         }
@@ -4105,7 +3351,7 @@ class SleepManagerService : Service() {
         }
 
         if (clamshellMonitorRuntime.hasLidMonitor) {
-            applyClosedLidChargingSeparation("settings refresh")
+            chargingSeparation.applyForClosedLid("settings refresh")
             return
         }
         if (lidMonitorStartPending) return
@@ -4149,10 +3395,10 @@ class SleepManagerService : Service() {
         }
 
         clamshellDisplayState.updateExternalDisplay(
-            connected = hasExternalDisplayConnected(),
-            active = hasActiveExternalDisplay()
+            connected = externalDisplays.hasConnected(),
+            active = externalDisplays.hasActive()
         )
-        applyClosedLidChargingSeparation("service start")
+        chargingSeparation.applyForClosedLid("service start")
 
         val monitor = LidMonitor(
             onClosed = {
@@ -4170,11 +3416,11 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
 
                     clamshellDisplayState.updateExternalDisplay(
-                        connected = hasExternalDisplayConnected(),
-                        active = hasActiveExternalDisplay()
+                        connected = externalDisplays.hasConnected(),
+                        active = externalDisplays.hasActive()
                     )
                     Log.i(TAG, "SW_LID -> CLOSED")
-                    applyClosedLidChargingSeparation("lid closed")
+                    chargingSeparation.applyForClosedLid("lid closed")
 
                     if (
                         AppPreferences.manageClosedLidProtection(this@SleepManagerService)
@@ -4212,7 +3458,7 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidGuardRunnable)
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
                     handler.removeCallbacks(dockDisconnectRunnable)
-                    restoreOwnedChargingSeparation("Lid opened")
+                    chargingSeparation.restoreOwned("Lid opened")
                     Log.i(TAG, "SW_LID -> OPEN")
                 }
             },
@@ -4225,7 +3471,7 @@ class SleepManagerService : Service() {
                         this,
                         "Closed-lid monitoring unavailable"
                     )
-                    restoreOwnedChargingSeparation("Lid monitor error")
+                    chargingSeparation.restoreOwned("Lid monitor error")
                     stopLidMonitor()
                 }
             }
@@ -4239,7 +3485,7 @@ class SleepManagerService : Service() {
             )
         } else {
             Log.w(TAG, "No readable SW_LID input device found")
-            restoreOwnedChargingSeparation("Lid monitor unavailable")
+            chargingSeparation.restoreOwned("Lid monitor unavailable")
         }
     }
 
@@ -4249,8 +3495,8 @@ class SleepManagerService : Service() {
 
         manager.registerDisplayListener(displayListener, handler)
         clamshellDisplayState.registerListener(
-            connected = hasExternalDisplayConnected(),
-            active = hasActiveExternalDisplay()
+            connected = externalDisplays.hasConnected(),
+            active = externalDisplays.hasActive()
         )
         Log.i(
             TAG,
@@ -4294,32 +3540,11 @@ class SleepManagerService : Service() {
         }
     }
 
-    private fun isExternalDisplay(display: Display): Boolean {
-        if (display.displayId == Display.DEFAULT_DISPLAY) return false
-        val name = display.name.lowercase()
-        return name.contains("dp screen") ||
-            name.contains("hdmi") ||
-            name.contains("external")
-    }
-
-    private fun hasExternalDisplayConnected(): Boolean =
-        displayManager
-            ?.displays
-            ?.any(::isExternalDisplay) == true
-
-    private fun hasActiveExternalDisplay(): Boolean =
-        displayManager
-            ?.displays
-            ?.any { display ->
-                isExternalDisplay(display) &&
-                    display.state == Display.STATE_ON
-            } == true
-
     private fun refreshExternalDisplayState(reason: String) {
         if (!shouldMonitorLid()) return
 
-        val connected = hasExternalDisplayConnected()
-        val active = hasActiveExternalDisplay()
+        val connected = externalDisplays.hasConnected()
+        val active = externalDisplays.hasActive()
         val wasConnected =
             clamshellDisplayState.updateExternalDisplay(
                 connected = connected,
@@ -4328,7 +3553,7 @@ class SleepManagerService : Service() {
 
         if (connected) {
             handler.removeCallbacks(dockDisconnectRunnable)
-            restoreOwnedChargingSeparation("Dock connected")
+            chargingSeparation.restoreOwned("Dock connected")
             if (
                 AppPreferences.manageClosedLidProtection(this) &&
                 clamshellLidState.isClosed &&
@@ -4360,18 +3585,18 @@ class SleepManagerService : Service() {
     private fun handleDockDisconnect() {
         if (!shouldMonitorLid() || !clamshellLidState.isClosed) return
 
-        if (hasExternalDisplayConnected()) {
+        if (externalDisplays.hasConnected()) {
             clamshellDisplayState.updateExternalDisplay(
                 connected = true,
-                active = hasActiveExternalDisplay()
+                active = externalDisplays.hasActive()
             )
             closedLidState.clearAwakeOverride()
-            restoreOwnedChargingSeparation("Dock still connected")
+            chargingSeparation.restoreOwned("Dock still connected")
             return
         }
 
         clamshellDisplayState.clearExternalDisplay()
-        applyClosedLidChargingSeparation("Dock disconnected")
+        chargingSeparation.applyForClosedLid("Dock disconnected")
 
         if (!AppPreferences.manageClosedLidProtection(this)) {
             return
@@ -4426,7 +3651,7 @@ class SleepManagerService : Service() {
 
     private fun shouldBypassClosedLidProtection(): Boolean {
         if (!clamshellLidState.isClosed || closedLidState.sleepIntent) return false
-        return hasExternalDisplayConnected() || closedLidState.awakeOverride
+        return externalDisplays.hasConnected() || closedLidState.awakeOverride
     }
 
     private fun isClosedLidFalseWakeNow(): Boolean {
@@ -4772,7 +3997,7 @@ class SleepManagerService : Service() {
         behaviorHistory?.stop()
         behaviorHistory = null
         wakeTransitionSyncState.clear()
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
 
         if (isEffectivelySleepingNow()) {
             val cycle = SleepCycleStore.current(this)
@@ -4809,12 +4034,12 @@ class SleepManagerService : Service() {
         }
         clearPendingSleepStopWait()
         cancelActiveBasicSyncWait()
-        cancelTailscaleVerification()
+        tailscaleVerifier.cancel()
         handler.removeCallbacks(closedLidGuardRunnable)
         handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
         handler.removeCallbacks(dockDisconnectRunnable)
         handler.removeCallbacks(externalPowerDisconnectRecheckRunnable)
-        resetBasicSyncWakeRestoreConfirmation()
+        basicSyncWakeRestorer.reset()
         handler.removeCallbacks(ownedBasicSyncRestoreRunnable)
         handler.removeCallbacks(ownedDeviceControlRestoreRunnable)
         handler.removeCallbacks(helperRestoreRetryRunnable)
