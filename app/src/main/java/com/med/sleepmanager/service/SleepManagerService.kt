@@ -595,10 +595,10 @@ class SleepManagerService : Service() {
                     return
                 }
 
-                HelperResultCorrelation.LEGACY_UNCORRELATED -> {
+                HelperResultCorrelation.UNCORRELATED -> {
                     Log.i(
                         TAG,
-                        "Legacy Helper result without cycleId accepted for phase=$phase"
+                        "Helper result without cycleId accepted for phase=$phase"
                     )
                 }
 
