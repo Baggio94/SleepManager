@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -140,7 +141,22 @@ class SleepManagerService : Service() {
         STOP_NOT_CONFIRMED
     }
 
-    private val handler = Handler(Looper.getMainLooper())
+    /**
+     * Set at the end of onDestroy(). Executor tasks (BasicSync/Syncthing
+     * probes, diagnostics) and anonymous postDelayed blocks can still try to
+     * post back after Android destroyed this instance; shutdownNow() does not
+     * stop a task that is already running. Dropping those messages here
+     * prevents a destroyed service from starting a sleep or wake action.
+     */
+    @Volatile
+    private var serviceDestroyed = false
+
+    private val handler = object : Handler(Looper.getMainLooper()) {
+        override fun dispatchMessage(msg: Message) {
+            if (serviceDestroyed) return
+            super.dispatchMessage(msg)
+        }
+    }
     private var receiverRegistered = false
     private var helperResultReceiverRegistered = false
     private var keyMapperStateReceiverRegistered = false
@@ -173,6 +189,8 @@ class SleepManagerService : Service() {
 
     private val sleepStopWaitState = SleepStopWaitState()
     private val syncStopProbeExecutor = Executors.newSingleThreadExecutor()
+    private val lidProbeExecutor = Executors.newSingleThreadExecutor()
+    private var lidMonitorStartPending = false
     private val diagnosticsExecutor = Executors.newSingleThreadExecutor()
     private var raOfflineProxyCoordinator: RaOfflineProxyCoordinator? = null
     private var raOfflineProxyRestoreInFlight = false
@@ -4071,9 +4089,35 @@ class SleepManagerService : Service() {
             applyClosedLidChargingSeparation("settings refresh")
             return
         }
+        if (lidMonitorStartPending) return
 
+        // LidMonitor.readCurrentLidClosed() spawns getevent and may wait up to
+        // 750 ms. It used to run here on the main thread, which the app UI
+        // shares, so toggling SleepManager on could freeze the screen. Seed
+        // the state from the persisted fallback now, read the real switch on
+        // a worker, then finish starting the monitor on the main thread.
         val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val currentLidState = LidMonitor.readCurrentLidClosed()
+        clamshellLidState.initialize(
+            currentLidState = null,
+            interactive = powerManager?.isInteractive,
+            lastKnownLidClosed = ClamshellStateStore.lastKnownLidClosed(this)
+        )
+        lidMonitorStartPending = true
+        lidProbeExecutor.execute {
+            val currentLidState =
+                runCatching { LidMonitor.readCurrentLidClosed() }.getOrNull()
+            handler.post {
+                lidMonitorStartPending = false
+                if (!shouldMonitorLid() || clamshellMonitorRuntime.hasLidMonitor) {
+                    return@post
+                }
+                startLidMonitor(currentLidState)
+            }
+        }
+    }
+
+    private fun startLidMonitor(currentLidState: Boolean?) {
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
         clamshellLidState.initialize(
             currentLidState = currentLidState,
             interactive = powerManager?.isInteractive,
@@ -4786,6 +4830,9 @@ class SleepManagerService : Service() {
         }
 
         running = false
+        serviceDestroyed = true
+        handler.removeCallbacksAndMessages(null)
+        lidProbeExecutor.shutdownNow()
         SleepManagerStatusProvider.notifyChanged(this)
         Log.i(TAG, "Service stopped; active sleep transaction preserved")
         super.onDestroy()
