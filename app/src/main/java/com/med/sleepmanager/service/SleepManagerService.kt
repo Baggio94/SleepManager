@@ -102,7 +102,6 @@ class SleepManagerService : Service() {
         private const val DEVICE_CONTROL_RESTORE_INTERVAL_MS = 500L
         private const val DEVICE_CONTROL_RESTORE_MAX_ATTEMPTS = 6
         private const val SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS = 8_000L
-        private const val SYNCTHING_PRE_SLEEP_PROBE_TIMEOUT_MS = 1_500L
         private const val OWNED_BASIC_SYNC_RESTORE_INTERVAL_MS = 250L
         private const val OWNED_BASIC_SYNC_RESTORE_MAX_ATTEMPTS = 8
         private const val HELPER_RESTORE_RETRY_DELAY_MS = 2_000L
@@ -160,7 +159,15 @@ class SleepManagerService : Service() {
         SyncthingSleepSummaryState.NOT_MANAGED
     private val sleepCycleRuntimeState = SleepCycleRuntimeState()
     private val basicSyncPreSleepState = BasicSyncPreSleepState()
-    private val syncthingPreSleepState = SyncthingPreSleepState()
+    private val syncthingPreSleepProber by lazy {
+        SyncthingPreSleepProber(
+            handler = handler,
+            executor = syncStopProbeExecutor,
+            acquireWakeLock = ::acquireSleepTransitionWakeLock,
+            releaseWakeLock = ::releaseSleepTransitionWakeLock,
+            extraWakeLockMs = SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
+        )
+    }
 
     private val activeBasicSyncFinishRunnable = Runnable {
         pollActiveBasicSyncBeforeSleep()
@@ -1268,7 +1275,7 @@ class SleepManagerService : Service() {
         )
         wakeTransitionSyncState.clear()
         SyncTransitionStore.clear(this)
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
         raOfflineProxyCoordinator?.cancelSleepGate(
             clearPersistedState = true
         )
@@ -1859,70 +1866,20 @@ class SleepManagerService : Service() {
             return
         }
 
-        val generation = syncthingPreSleepState.nextProbeGeneration()
-        val packageName = target.packageName
-
-        acquireSleepTransitionWakeLock(
-            SYNCTHING_PRE_SLEEP_PROBE_TIMEOUT_MS +
-                SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
-        )
-
-        val scheduled =
-            runCatching {
-                syncStopProbeExecutor.execute {
-                    val probe =
-                        runCatching {
-                            SyncthingConnector.probeBeforeSleep(packageName)
-                        }.getOrElse { error ->
-                            Log.w(
-                                TAG,
-                                "Syncthing pre-sleep probe failed for $packageName",
-                                error
-                            )
-                            SyncthingConnector.PreSleepProbe(
-                                packageName = packageName,
-                                state = SyncthingConnector.PreSleepState.UNKNOWN
-                            )
-                        }
-
-                    handler.post {
-                        if (!syncthingPreSleepState.isCurrent(generation)) {
-                            return@post
-                        }
-
-                        if (
-                            !isEffectivelySleepingNow() ||
-                            !AppPreferences.isEnabled(this) ||
-                            !sleepCycleRuntimeState.actionsApplied
-                        ) {
-                            releaseSleepTransitionWakeLock()
-                            return@post
-                        }
-
-                        releaseSleepTransitionWakeLock()
-                        applyFreshSleepActions(
-                            keepBasicSyncStopped = keepBasicSyncStopped,
-                            syncthingPreSleepProbe = probe
-                        )
-                    }
-                }
-                true
-            }.getOrElse { error ->
-                Log.e(TAG, "Unable to schedule Syncthing pre-sleep probe", error)
-                false
+        syncthingPreSleepProber.probe(
+            packageName = target.packageName,
+            shouldContinue = {
+                isEffectivelySleepingNow() &&
+                    AppPreferences.isEnabled(this) &&
+                    sleepCycleRuntimeState.actionsApplied
+            },
+            onResult = { probe ->
+                applyFreshSleepActions(
+                    keepBasicSyncStopped = keepBasicSyncStopped,
+                    syncthingPreSleepProbe = probe
+                )
             }
-
-        if (!scheduled) {
-            releaseSleepTransitionWakeLock()
-            applyFreshSleepActions(
-                keepBasicSyncStopped = keepBasicSyncStopped,
-                syncthingPreSleepProbe =
-                    SyncthingConnector.PreSleepProbe(
-                        packageName = packageName,
-                        state = SyncthingConnector.PreSleepState.UNKNOWN
-                    )
-            )
-        }
+        )
     }
 
     private fun applyFreshSleepActions(
@@ -3009,7 +2966,7 @@ class SleepManagerService : Service() {
         }
 
         clearPendingSleepStopWait()
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
         releaseSleepTransitionWakeLock()
 
         sleepCycleRuntimeState.clearActionsApplied()
@@ -4040,7 +3997,7 @@ class SleepManagerService : Service() {
         behaviorHistory?.stop()
         behaviorHistory = null
         wakeTransitionSyncState.clear()
-        syncthingPreSleepState.invalidate()
+        syncthingPreSleepProber.invalidate()
 
         if (isEffectivelySleepingNow()) {
             val cycle = SleepCycleStore.current(this)
