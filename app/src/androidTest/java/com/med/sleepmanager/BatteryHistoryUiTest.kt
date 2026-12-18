@@ -81,6 +81,9 @@ class BatteryHistoryUiTest {
         composeRule.onNodeWithTag("history_range_day").assertIsSelected()
         saveScreenshot("history-24h.png")
 
+        // The chart and details sit below the range buttons; bring them back
+        // into view so the click is not swallowed by the top bar.
+        list.performScrollToNode(hasTestTag("history_range_week"))
         composeRule.onNodeWithTag("history_range_week").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("history_range_week").assertIsSelected()
@@ -89,6 +92,7 @@ class BatteryHistoryUiTest {
         saveScreenshot("history-7d.png")
 
         // Tap the middle of the plot; the details must describe a period.
+        list.performScrollToNode(hasTestTag("history_chart"))
         composeRule.onNodeWithTag("history_chart").performTouchInput {
             click(center.copy(y = height * 0.3f))
         }

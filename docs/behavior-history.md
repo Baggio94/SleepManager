@@ -14,7 +14,7 @@ The Stats page shows a *Battery history* card:
   and, only when that data exists, **Lid** (closed) and **Display** (external
   display connected). Small dots mark blocked false wakes; hatched areas were not
   recorded (service stopped or process killed).
-- Tapping the chart selects a period. Its duration, battery start → end, power
+- Tapping the chart selects a period. Its duration, battery level start → end, power
   and blocked false wakes are shown below, in the same metric style as the rest
   of Stats.
 

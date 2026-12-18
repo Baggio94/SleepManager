@@ -580,7 +580,7 @@ private fun HistorySelectionDetails(
                     stringResource(R.string.stats_duration) to
                         formatSleepSessionDuration(session.endedAt - session.startedAt)
                 )
-                add(stringResource(R.string.stats_battery) to battery)
+                add(stringResource(R.string.history_detail_battery_label) to battery)
                 add(stringResource(R.string.history_track_power) to power)
                 if (session.protectedWakeCount > 0) {
                     add(
