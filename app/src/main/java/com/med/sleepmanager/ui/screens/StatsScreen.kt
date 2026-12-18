@@ -108,6 +108,8 @@ internal fun BatteryStatsPage(
             )
         }
 
+        BatteryHistoryCard()
+
         StatsCard(title = stringResource(R.string.stats_sleep_efficiency)) {
             StatsGrid(
                 metrics = listOf(
