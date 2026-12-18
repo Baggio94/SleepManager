@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>SleepManager History demo</title>
+<style>
+:root{color-scheme:dark;--bg:#10151d;--card:#192330;--muted:#a9b8ca;--awake:#66d8af;--sleep:#8298ef;--power:#efc67f;--dock:#69c9f0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf2fa;font:14px/1.4 system-ui,sans-serif}main{max-width:1200px;margin:0 auto;padding:12px 18px}header,.toolbar,.legend,.selection-head,.facts,.navigation{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:10px}h1{font-size:20px;margin:0}h2{font-size:16px;margin:0}.tag{color:var(--awake);font-size:10px;letter-spacing:1px;text-transform:uppercase}.title{display:flex;align-items:baseline;gap:14px}.muted,.foot{color:var(--muted);font-size:12px}button,select{font:inherit;color:inherit;background:#263347;border:1px solid #52637b;border-radius:8px;height:40px;padding:0 12px;line-height:1.2;white-space:nowrap}button{display:inline-flex;align-items:center;justify-content:center;text-align:center;gap:6px}button,select{cursor:pointer}button:focus-visible,select:focus-visible,#chart:focus-visible{outline:2px solid var(--power);outline-offset:2px}button:disabled{opacity:.4;cursor:default}button.quiet{background:transparent}.card{background:var(--card);border:1px solid #334354;border-radius:12px;padding:12px 14px}.toolbar{justify-content:space-between;gap:8px;margin-bottom:4px}.range-control{position:relative;display:inline-flex;flex:none;color:#17243a}.range-button{appearance:none;-webkit-appearance:none;background:#dce7ff;color:inherit;border-color:#dce7ff;font-weight:600;width:11.75em;padding-inline:28px;text-align:center;text-align-last:center}.control-icon{display:block;width:18px;height:18px;flex:none;pointer-events:none}.range-chevron{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:16px;height:16px}.summary{font-size:12px;color:var(--muted)}.summary strong{color:#edf2fa;font-weight:500}.legend{gap:14px;font-size:11px;color:var(--muted);margin:6px 0}.key{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}.awake{background:var(--awake)}.standby{background:var(--sleep)}#chart{width:100%;height:auto;display:block;touch-action:manipulation;cursor:crosshair}.selection{border-top:1px solid #334354;margin-top:8px;padding-top:10px}.selection-head{justify-content:space-between}.facts{gap:18px;margin:6px 0;font-size:13px}.facts span{color:var(--muted)}.context{margin:4px 0;color:var(--muted);font-size:12px}.navigation{gap:6px;flex-wrap:nowrap;margin-left:auto}.navigation button{flex:none}.navigation #previous,.navigation #next{width:40px;padding:0}.navigation #zoom{width:7.5em;padding-inline:8px}.navigation #zoom[aria-pressed=true]{background:#364762;border-color:#8298b3}.foot{margin:10px 0 0;font-size:11px}[hidden]{display:none!important}@media(max-width:480px){main{padding:10px}.card{padding:10px 8px}h1{font-size:18px}.title{flex-direction:column;align-items:flex-start;gap:2px}.tag{font-size:9px}.facts{gap:12px}.toolbar{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:8px}.summary{font-size:11px}.selection-head{flex-direction:column;align-items:stretch;gap:8px}.navigation{margin-left:0;justify-content:center}}@media(orientation:landscape) and (max-height:540px){main{padding:6px 12px}header{margin-bottom:5px}h1{font-size:18px}.card{padding:7px 10px}.legend{margin:3px 0}.selection{margin-top:3px;padding-top:6px}.facts{margin:3px 0}.foot{margin-top:6px}}
+</style>
+<main>
+<header><div class="title"><h1>Battery history</h1><span class="tag">Demo · simulated data</span></div><button id="reset" class="quiet">Reset demo</button></header>
+<section class="card" aria-label="Battery and device history">
+<div class="toolbar"><span class="range-control"><select id="range-picker" class="range-button" aria-label="Time range"><option value="day">Last 24 hours</option><option value="week">Last 7 days</option></select><svg class="control-icon range-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span><div class="summary"><strong id="awake-total"></strong> awake · <strong id="wake-total"></strong> protected wakes</div></div>
+<div class="legend" aria-label="Activity colors"><span><i class="key awake"></i>Green = awake</span><span><i class="key standby"></i>Blue = standby</span><span>◆ Protected wake</span></div>
+<svg id="chart" viewBox="0 0 800 220" role="img" tabindex="0" aria-labelledby="chart-title chart-desc"></svg>
+<div class="selection" aria-live="polite"><div class="selection-head"><h2 id="selection-title"></h2><div class="navigation" aria-label="Period controls"><button id="previous" aria-label="Previous period"><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button><button id="zoom" aria-label="Zoom to selection" aria-pressed="false">Zoom</button><button id="next" aria-label="Next period"><svg class="control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+<div class="facts"><div><strong id="duration"></strong> <span id="duration-label">duration</span></div><div id="battery-range"></div></div>
+<p id="selection-context" class="context"></p>
+</div>
+</section>
+<p class="foot">Tap the chart to inspect a period. Power = connected · Dock = external display connected · Lid open = raised. All values are simulated; the solid line joins sample readings. Hatched areas are missing data.</p>
+
+</main>
+<script>
+'use strict';
+const C={awake:'#66d8af',sleep:'#8298ef',dock:'#69c9f0',power:'#efc67f',line:'#dce7ff'};
+const endTime=6*1440+1320;
+// Fixed seed keeps reset reproducible. Each day has different timings, session counts,
+// power/dock schedules and load; this is a fixture, not generated device history.
+const configs=[
+ {awake:[[410,413],[550,635],[800,813],[1150,1240]],power:[[1148,1255]],dock:[[1150,1240]],closed:[[1155,1240]],wakes:[202,890],load:.075},
+ {awake:[[492,605],[755,790],[1218,1355]],power:[[1230,1390]],dock:[[1240,1355]],closed:[[1245,1355]],wakes:[139,706,923,1100],load:.28},
+ {awake:[[355,360],[435,482],[940,975]],power:[],dock:[],closed:[],wakes:[],load:.16},
+ {awake:[[540,1020],[1340,1341]],power:[[535,1040]],dock:[[540,1020]],closed:[[548,1020]],wakes:[105,1170,1283],load:.065},
+ {awake:[[451,475],[614,664],[1105,1170]],power:[[1130,1275]],dock:[],closed:[],wakes:[170],load:.20},
+ {awake:[[22,30],[313,315],[602,699],[708,722],[980,982],[1035,1190],[1355,1415]],power:[[1070,1170]],dock:[[1045,1185]],closed:[[1050,1185]],wakes:[195,838],load:.18},
+ {awake:[[418,420],[735,775],[1080,1200],[1290,1320]],power:[[1090,1198]],dock:[[1080,1200]],closed:[[1085,1200]],wakes:[222,355,980],load:.15}
+];
+const gaps=[[2*1440+600,2*1440+705]];
+const inside=(t,intervals)=>intervals.some(([a,b])=>a<=t&&t<b);
+const all=key=>configs.flatMap((c,d)=>c[key].map(([a,b])=>[a+d*1440,Math.min(b+d*1440,endTime)])).filter(([a,b])=>a<b);
+const awake=all('awake'),power=all('power'),dock=all('dock'),closedDock=all('closed');
+const lidOpen=awake.flatMap(([a,b])=>{const cuts=[a,b,...closedDock.flat().filter(t=>t>a&&t<b)].sort((x,y)=>x-y);return cuts.slice(1).map((t,i)=>[cuts[i],t]).filter(([lo,hi])=>!inside((lo+hi)/2,closedDock));});
+const wakes=configs.flatMap((c,d)=>c.wakes.map(t=>t+d*1440));
+let seed=94;function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
+const times=[...new Set([0,endTime,...awake.flat(),...power.flat(),...dock.flat(),...lidOpen.flat(),...gaps.flat(),...Array.from({length:Math.ceil(endTime/73)},(_,i)=>i*73).filter(t=>t<endTime)])].sort((a,b)=>a-b);
+let level=82;const readings=[[0,level]];
+for(let i=1;i<times.length;i++){const a=times[i-1],b=times[i],mid=(a+b)/2,c=configs[Math.min(6,Math.floor(mid/1440))];const rate=inside(mid,power)?(.23+random()*.08):inside(mid,awake)?-c.load*(.75+random()*.5):-(.0015+random()*.0025);level=Math.max(3,Math.min(98,level+(b-a)*rate));readings.push([b,level]);}
+const batteryAt=t=>{const i=readings.findIndex(p=>p[0]>=t);if(i<=0)return readings[Math.max(0,i)][1];const[a,av]=readings[i-1],[b,bv]=readings[i];return av+(bv-av)*(t-a)/(b-a);};
+const boundaries=[...new Set([0,endTime,...awake.flat(),...gaps.flat()])].sort((a,b)=>a-b);
+const periods=boundaries.slice(1).map((b,i)=>{const a=boundaries[i],m=(a+b)/2;return {a,b,state:inside(m,gaps)?'Unknown':inside(m,awake)?'Awake':'Standby'};});
+const lastSession=periods.findIndex(p=>p.a===6*1440+735);
+let selection=lastSession,range='day',rangeStart=endTime-1440,rangeEnd=endTime,zoom=false,windowStart=rangeStart,windowEnd=rangeEnd;
+const format=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+const amount=v=>Number(v.toFixed(1)).toString();
+const duration=t=>[Math.floor(t/60)?Math.floor(t/60)+'h':'',t%60?Math.round(t%60)+'m':''].filter(Boolean).join(' ')||'0m';
+const dates=Array.from({length:7},(_,d)=>{const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-(6-d));return date;});
+const dayName=d=>dates[Math.min(6,Math.max(0,d))].toLocaleDateString('en',{weekday:'short',day:'numeric'});
+const stamp=t=>dayName(Math.floor(Math.min(t,endTime-1)/1440))+' '+format(t%1440);
+const overlap=(a,b,c,d)=>Math.max(0,Math.min(b,d)-Math.max(a,c));
+function visiblePeriods(){return periods.map((p,i)=>[p,i]).filter(([p])=>overlap(p.a,p.b,rangeStart,rangeEnd)>0);}
+function render(){
+ const session=periods[selection];let start=rangeStart,end=rangeEnd;
+ if(zoom){start=Math.max(rangeStart,session.a-30);end=Math.min(rangeEnd,session.b+30);}
+ windowStart=start;windowEnd=end;
+ const chart=document.getElementById('chart'),width=Math.max(260,chart.clientWidth||720),left=69,right=width-6;
+ const compact=innerWidth>innerHeight&&innerHeight<=540,batteryTop=18,batteryH=compact?64:96,activityTop=batteryTop+batteryH+20;
+ const rows=[['Power',activityTop+24,power,C.power],['Dock',activityTop+40,dock,C.dock],['Lid open',activityTop+56,lidOpen,'#d6e1ed']];
+ const bottom=activityTop+66,axis=bottom+18,height=axis+10;
+ const x=t=>left+(t-start)/(end-start)*(right-left),yBattery=v=>batteryTop+batteryH-v/100*batteryH;
+ let s='<title id="chart-title">Battery trend, awake and standby, power, dock and lid</title><desc id="chart-desc">Simulated data. Green means awake, blue means standby. The three context tracks are always visible. Tap a period; arrow keys select adjacent periods and Enter zooms.</desc><defs><pattern id="gap" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="#647186" stroke-width="1"/></pattern></defs>';
+ const rect=(a,b,y,h,fill,extra='')=>{const lo=Math.max(a,start),hi=Math.min(b,end);if(hi>lo)s+=`<rect x="${x(lo)}" y="${y}" width="${x(hi)-x(lo)}" height="${h}" fill="${fill}" ${extra}/>`;};
+ const label=(text,y)=>s+=`<text x="${left-8}" y="${y}" text-anchor="end" fill="#adbbcd" font-size="10">${text}</text>`;
+ for(const value of [0,50,100]){const y=yBattery(value);s+=`<line x1="${left}" x2="${right}" y1="${y}" y2="${y}" stroke="#344252" stroke-width=".6"/>`;label(value+'%',y+3);}
+ label('Activity',activityTop+10);rect(start,end,activityTop,12,C.sleep);
+ for(const[a,b]of awake)rect(a,b,activityTop,12,C.awake);
+ for(const[text,y,intervals,color]of rows){label(text,y+7);rect(start,end,y,8,'#101923');for(const[a,b]of intervals)rect(a,b,y,8,color);}
+ for(const t of wakes)if(t>=start&&t<=end)s+=`<path d="M${x(t)} ${activityTop-5}l3 3 -3 3 -3 -3Z" fill="${C.power}"/>`;
+ for(let i=1;i<readings.length;i++){
+  const[a,av]=readings[i-1],[b,bv]=readings[i];if(b<start||a>end||gaps.some(([ga,gb])=>overlap(a,b,ga,gb)>0))continue;
+  const lo=Math.max(a,start),hi=Math.min(b,end);if(hi<=lo)continue;
+  const v=t=>av+(bv-av)*(t-a)/(b-a);
+  s+=`<path data-battery-segment="true" d="M${x(lo)} ${yBattery(v(lo))}L${x(hi)} ${yBattery(v(hi))}" stroke="${C.line}" stroke-width="2" fill="none"/>`;
+ }
+ for(const[a,b]of gaps){rect(a,b,batteryTop,bottom-batteryTop,'#10151d');rect(a,b,batteryTop,bottom-batteryTop,'url(#gap)','data-gap="true"');}
+ rect(session.a,session.b,batteryTop,bottom-batteryTop,'#dce7ff','opacity=".08" data-selection="true"');
+ for(const t of [session.a,session.b])if(t>=start&&t<=end)s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${batteryTop}" y2="${bottom}" stroke="#aabdd8" stroke-width=".7"/>`;
+ const span=end-start;
+ if(span>2000){const firstDay=Math.floor(start/1440),lastDay=Math.floor((end-1)/1440),step=Math.max(1,Math.ceil(56/((right-left)*1440/span)));for(let d=firstDay;d<=lastDay;d+=step){const t=Math.max(start+span*.035,Math.min(end-span*.035,d*1440+720));s+=`<text x="${x(t)}" y="${axis}" text-anchor="middle" fill="#adbbcd" font-size="10">${dayName(d)}</text>`;}}
+ else for(let i=0;i<=4;i++){const t=start+span*i/4;s+=`<text x="${x(t)}" y="${axis}" text-anchor="${i===0?'start':i===4?'end':'middle'}" fill="#adbbcd" font-size="10">${format(Math.round(t)%1440)}</text>`;}
+ chart.setAttribute('viewBox',`0 0 ${width} ${height}`);chart.innerHTML=s;
+ const a=session.a,b=session.b,unknown=session.state==='Unknown';
+ const visible=visiblePeriods(),index=visible.findIndex(([,i])=>i===selection);
+ document.getElementById('awake-total').textContent=duration(periods.filter(p=>p.state==='Awake').reduce((sum,p)=>sum+overlap(p.a,p.b,rangeStart,rangeEnd),0));
+ document.getElementById('wake-total').textContent=wakes.filter(t=>t>=rangeStart&&t<rangeEnd).length;
+ document.getElementById('selection-title').textContent=session.state+' · '+stamp(a)+'–'+(Math.floor(a/1440)===Math.floor(b/1440)?format(b%1440):stamp(b));
+ document.getElementById('duration').textContent=duration(b-a);document.getElementById('duration-label').textContent=unknown?'unobserved':'duration';
+ document.getElementById('battery-range').textContent=unknown?'Battery unavailable':amount(batteryAt(a))+'% → '+amount(batteryAt(b))+'%';
+ const changes=(intervals,yes,no)=>{const count=intervals.reduce((n,[lo,hi])=>n+overlap(a,b,lo,hi),0);return count===0?no:count>=b-a?yes:yes+' / '+no;};
+ document.getElementById('selection-context').textContent=unknown?'Tracking gap · battery change is not assigned to activity':changes(power,'Plugged in','On battery')+' · '+changes(dock,'Docked','Undocked')+' · '+changes(lidOpen,'Lid open','Lid closed');
+ document.getElementById('range-picker').value=range;
+ document.getElementById('zoom').textContent=zoom?'Reset zoom':'Zoom';
+ document.getElementById('zoom').setAttribute('aria-label',zoom?'Reset zoom':'Zoom to selection');
+ document.getElementById('zoom').setAttribute('aria-pressed',String(zoom));
+ document.getElementById('previous').disabled=index<=0;document.getElementById('next').disabled=index>=visible.length-1;
+}
+function move(direction){const visible=visiblePeriods(),i=visible.findIndex(([,n])=>n===selection),next=visible[i+direction];if(next){selection=next[1];render();}}
+document.getElementById('range-picker').onchange=e=>{range=e.target.value;rangeStart=range==='day'?endTime-1440:0;rangeEnd=endTime;zoom=false;if(!visiblePeriods().some(([,i])=>i===selection))selection=visiblePeriods()[0][1];render();};
+document.getElementById('previous').onclick=()=>move(-1);document.getElementById('next').onclick=()=>move(1);
+document.getElementById('zoom').onclick=()=>{zoom=!zoom;render();};
+document.getElementById('reset').onclick=()=>{range='day';rangeStart=endTime-1440;rangeEnd=endTime;selection=lastSession;zoom=false;render();window.scrollTo(0,0);};
+document.getElementById('chart').onclick=e=>{const r=e.currentTarget.getBoundingClientRect(),width=e.currentTarget.viewBox.baseVal.width,px=(e.clientX-r.left)*width/r.width;if(px<69||px>width-6)return;const t=windowStart+(px-69)/(width-75)*(windowEnd-windowStart),i=periods.findIndex(p=>p.a<=t&&t<p.b);if(i>=0){selection=i;render();}};
+document.getElementById('chart').onkeydown=e=>{if(e.key==='Enter'){zoom=!zoom;e.preventDefault();render();}else if(e.key==='ArrowRight'||e.key==='ArrowLeft'){move(e.key==='ArrowRight'?1:-1);e.preventDefault();}};
+window.addEventListener('resize',render);render();
+</script>
+</html>
