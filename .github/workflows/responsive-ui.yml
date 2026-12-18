@@ -288,7 +288,7 @@ jobs:
       - name: Build current and stable compatibility APKs
         run: |
           gradle             :helper:assembleDebug             :app:assembleDebug             :app:assembleDebugAndroidTest
-          gradle -p _compat/stable-0.6.1             :app:assembleDebug             :helper:assembleDebug
+          gradle -p _compat/stable-0.6.1             :app:assembleDebug
 
       - name: Enable KVM
         run: |
@@ -299,7 +299,6 @@ jobs:
       - name: Run Helper compatibility matrix
         uses: ReactiveCircus/android-emulator-runner@v2
         env:
-          STABLE_HELPER_APK: ${{ github.workspace }}/_compat/stable-0.6.1/helper/build/outputs/apk/debug/helper-debug.apk
           STABLE_MAIN_APK: ${{ github.workspace }}/_compat/stable-0.6.1/app/build/outputs/apk/debug/app-debug.apk
         with:
           api-level: 35
