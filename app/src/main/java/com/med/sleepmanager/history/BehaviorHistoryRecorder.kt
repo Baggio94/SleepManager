@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.Display
 import androidx.core.content.ContextCompat
 import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.protection.ExternalDisplays
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -145,11 +146,7 @@ internal class BehaviorHistoryRecorder(
     private fun readDisplayState(): Pair<Boolean?, Boolean?> = runCatching {
         val available = displays?.displays ?: return@runCatching null to null
         // Same observable proxy as existing dock handling; not all USB docks expose a display.
-        val external = available.filter {
-            it.displayId != Display.DEFAULT_DISPLAY && it.name.lowercase().let { name ->
-                "dp screen" in name || "hdmi" in name || "external" in name
-            }
-        }
+        val external = available.filter(ExternalDisplays::isExternal)
         external.isNotEmpty() to external.any { it.state == Display.STATE_ON }
     }.getOrDefault(null to null)
 

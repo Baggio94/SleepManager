@@ -24,7 +24,6 @@ import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import android.view.Display
 import java.util.concurrent.Executors
 import com.med.sleepmanager.MainActivity
 import com.med.sleepmanager.api.SleepManagerStatusProvider
@@ -58,6 +57,8 @@ import com.med.sleepmanager.integration.connector.TailscaleConnector
 import com.med.sleepmanager.network.NetworkReadyGate
 import com.med.sleepmanager.protection.ClamshellMonitorRuntime
 import com.med.sleepmanager.protection.ClosedLidAdmin
+import com.med.sleepmanager.protection.ChargingSeparationController
+import com.med.sleepmanager.protection.ExternalDisplays
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.protection.PmicPowerButtonMonitor
 import com.med.sleepmanager.rules.ClamshellDockPolicy
@@ -65,10 +66,8 @@ import com.med.sleepmanager.rules.BatterySaverPolicy
 import com.med.sleepmanager.rules.BatterySaverPowerEventDecision
 import com.med.sleepmanager.rules.BatterySaverRecoveryDecision
 import com.med.sleepmanager.rules.BatterySaverRestoreDecision
-import com.med.sleepmanager.rules.ChargingSeparationOwnedApplyDecision
 import com.med.sleepmanager.rules.ChargingSeparationPolicy
 import com.med.sleepmanager.rules.ChargingSeparationRecoveryDecision
-import com.med.sleepmanager.rules.ChargingSeparationRestoreDecision
 import com.med.sleepmanager.rules.ClamshellMonitoringPolicy
 import com.med.sleepmanager.rules.DockDisconnectDecision
 import com.med.sleepmanager.rules.HelperResultCorrelation
@@ -489,6 +488,16 @@ class SleepManagerService : Service() {
 
     private val displayManager by lazy {
         getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+    }
+
+    private val externalDisplays by lazy { ExternalDisplays(displayManager) }
+
+    private val chargingSeparation by lazy {
+        ChargingSeparationController(
+            context = this,
+            isLidClosed = { clamshellLidState.isClosed },
+            isExternalDisplayConnected = { externalDisplays.hasConnected() }
+        )
     }
 
     private val closedLidAdminComponent by lazy {
@@ -917,7 +926,7 @@ class SleepManagerService : Service() {
             val lidClosed =
                 manageWithLid && lidSupported && clamshellLidState.isClosed
             val externalDisplayConnected =
-                if (lidClosed) hasExternalDisplayConnected() else false
+                if (lidClosed) externalDisplays.hasConnected() else false
             val shouldRemainOff =
                 ChargingSeparationPolicy.shouldRemainDisabledDuringRecovery(
                     manageWithLid = manageWithLid,
@@ -943,7 +952,7 @@ class SleepManagerService : Service() {
                 ChargingSeparationRecoveryDecision.ALREADY_DISABLED -> Unit
 
                 ChargingSeparationRecoveryDecision.RESTORE_PREVIOUS ->
-                    restoreOwnedChargingSeparation("Recovery")
+                    chargingSeparation.restoreOwned("Recovery")
 
                 ChargingSeparationRecoveryDecision.REAPPLY_DISABLED -> {
                     if (
@@ -1156,7 +1165,7 @@ class SleepManagerService : Service() {
         val batteryRestored =
             restoreOwnedBatterySaver("Disable")
         val chargingRestored =
-            restoreOwnedChargingSeparation("Disable")
+            chargingSeparation.restoreOwned("Disable")
 
         if (
             deviceControlRestoreRetryState.begin(
@@ -1179,7 +1188,7 @@ class SleepManagerService : Service() {
         val batteryRestored =
             restoreOwnedBatterySaver("Disable retry")
         val chargingRestored =
-            restoreOwnedChargingSeparation("Disable retry")
+            chargingSeparation.restoreOwned("Disable retry")
 
         when (
             deviceControlRestoreRetryState.onRetryResult(
@@ -2895,157 +2904,6 @@ class SleepManagerService : Service() {
         )
     }
 
-    private fun applyClosedLidChargingSeparation(reason: String) {
-        val manageChargingSeparation =
-            AppPreferences.manageChargingSeparationWithLid(this)
-        val lidSupported = LidMonitor.isSupported()
-        val chargingControlSupported =
-            DeviceControlController.supportsChargingSeparationControl(this)
-        val dockBypass =
-            manageChargingSeparation &&
-                lidSupported &&
-                chargingControlSupported &&
-                clamshellLidState.isClosed &&
-                hasExternalDisplayConnected()
-
-        if (dockBypass) {
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed dock → Charging Separation unchanged"
-            )
-        }
-
-        if (
-            !manageChargingSeparation ||
-            !lidSupported ||
-            !chargingControlSupported ||
-            !clamshellLidState.isClosed ||
-            dockBypass
-        ) {
-            restoreOwnedChargingSeparation(reason)
-            return
-        }
-
-        val existingOwnership =
-            DeviceControlStore.chargingSeparation(this)
-        if (existingOwnership.owned) {
-            val current =
-                DeviceControlController.chargingSeparationState(this)
-            when (
-                ChargingSeparationPolicy.ownedApplyDecision(
-                    previous = existingOwnership.previous,
-                    current = current
-                )
-            ) {
-                ChargingSeparationOwnedApplyDecision.ALREADY_DISABLED ->
-                    return
-
-                ChargingSeparationOwnedApplyDecision.REAPPLY_DISABLED -> {
-                    if (
-                        DeviceControlController
-                            .setChargingSeparationEnabled(false)
-                    ) {
-                        Log.i(
-                            TAG,
-                            "Charging Separation sleep state re-applied ($reason)"
-                        )
-                    } else {
-                        Log.w(
-                            TAG,
-                            "Charging Separation ownership exists but OFF state could not be confirmed ($reason)"
-                        )
-                    }
-                }
-
-                ChargingSeparationOwnedApplyDecision.CANNOT_CONFIRM_DISABLED -> {
-                    Log.w(
-                        TAG,
-                        "Charging Separation ownership exists but OFF state could not be confirmed ($reason)"
-                    )
-                }
-            }
-            return
-        }
-
-        val previous =
-            DeviceControlController.chargingSeparationState(this)
-        if (
-            !ChargingSeparationPolicy.shouldTakeOwnershipAndDisable(
-                current = previous
-            )
-        ) {
-            return
-        }
-
-        DeviceControlStore.takeChargingSeparationOwnership(
-            this,
-            previous = true
-        )
-
-        if (DeviceControlController.setChargingSeparationEnabled(false)) {
-            Log.i(
-                TAG,
-                "Charging Separation disabled while lid is closed ($reason)"
-            )
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed → Charging Separation disabled"
-            )
-        } else {
-            DeviceControlStore.clearChargingSeparationOwnership(this)
-            Log.w(TAG, "Unable to disable Charging Separation")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "Lid closed → Charging Separation disable failed"
-            )
-        }
-    }
-
-    private fun restoreOwnedChargingSeparation(reason: String): Boolean {
-        val owned = DeviceControlStore.chargingSeparation(this)
-        if (!owned.owned) return true
-
-        val current =
-            DeviceControlController.chargingSeparationState(this)
-        when (
-            ChargingSeparationPolicy.restoreDecision(
-                owned = true,
-                previous = owned.previous,
-                current = current
-            )
-        ) {
-            ChargingSeparationRestoreDecision.NOTHING_TO_RESTORE ->
-                return true
-
-            ChargingSeparationRestoreDecision.CLEAR_OWNERSHIP -> {
-                DeviceControlStore.clearChargingSeparationOwnership(this)
-                return true
-            }
-
-            ChargingSeparationRestoreDecision.RESTORE_PREVIOUS -> Unit
-        }
-
-        val restored =
-            DeviceControlController.setChargingSeparationEnabled(
-                owned.previous
-            )
-        if (restored) {
-            DeviceControlStore.clearChargingSeparationOwnership(this)
-            Log.i(TAG, "Charging Separation restored ($reason)")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Charging Separation restored"
-            )
-        } else {
-            Log.w(TAG, "Charging Separation restore failed ($reason)")
-            DiagnosticsStateStore.recordEvent(
-                this,
-                "$reason → Charging Separation restore failed"
-            )
-        }
-        return restored
-    }
-
     private fun isTailscaleSleepVerificationPending(): Boolean =
         SleepCycleStore.connectorChange(this, TailscaleConnector.id)
             ?.restoreToken == TailscaleConnector.TOKEN_VERIFY_DISCONNECT
@@ -4092,7 +3950,7 @@ class SleepManagerService : Service() {
 
     private fun refreshLidMonitor() {
         if (!shouldMonitorLid()) {
-            restoreOwnedChargingSeparation("Lid automation disabled")
+            chargingSeparation.restoreOwned("Lid automation disabled")
             stopLidMonitor()
             return
         }
@@ -4105,7 +3963,7 @@ class SleepManagerService : Service() {
         }
 
         if (clamshellMonitorRuntime.hasLidMonitor) {
-            applyClosedLidChargingSeparation("settings refresh")
+            chargingSeparation.applyForClosedLid("settings refresh")
             return
         }
         if (lidMonitorStartPending) return
@@ -4149,10 +4007,10 @@ class SleepManagerService : Service() {
         }
 
         clamshellDisplayState.updateExternalDisplay(
-            connected = hasExternalDisplayConnected(),
-            active = hasActiveExternalDisplay()
+            connected = externalDisplays.hasConnected(),
+            active = externalDisplays.hasActive()
         )
-        applyClosedLidChargingSeparation("service start")
+        chargingSeparation.applyForClosedLid("service start")
 
         val monitor = LidMonitor(
             onClosed = {
@@ -4170,11 +4028,11 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
 
                     clamshellDisplayState.updateExternalDisplay(
-                        connected = hasExternalDisplayConnected(),
-                        active = hasActiveExternalDisplay()
+                        connected = externalDisplays.hasConnected(),
+                        active = externalDisplays.hasActive()
                     )
                     Log.i(TAG, "SW_LID -> CLOSED")
-                    applyClosedLidChargingSeparation("lid closed")
+                    chargingSeparation.applyForClosedLid("lid closed")
 
                     if (
                         AppPreferences.manageClosedLidProtection(this@SleepManagerService)
@@ -4212,7 +4070,7 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidGuardRunnable)
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
                     handler.removeCallbacks(dockDisconnectRunnable)
-                    restoreOwnedChargingSeparation("Lid opened")
+                    chargingSeparation.restoreOwned("Lid opened")
                     Log.i(TAG, "SW_LID -> OPEN")
                 }
             },
@@ -4225,7 +4083,7 @@ class SleepManagerService : Service() {
                         this,
                         "Closed-lid monitoring unavailable"
                     )
-                    restoreOwnedChargingSeparation("Lid monitor error")
+                    chargingSeparation.restoreOwned("Lid monitor error")
                     stopLidMonitor()
                 }
             }
@@ -4239,7 +4097,7 @@ class SleepManagerService : Service() {
             )
         } else {
             Log.w(TAG, "No readable SW_LID input device found")
-            restoreOwnedChargingSeparation("Lid monitor unavailable")
+            chargingSeparation.restoreOwned("Lid monitor unavailable")
         }
     }
 
@@ -4249,8 +4107,8 @@ class SleepManagerService : Service() {
 
         manager.registerDisplayListener(displayListener, handler)
         clamshellDisplayState.registerListener(
-            connected = hasExternalDisplayConnected(),
-            active = hasActiveExternalDisplay()
+            connected = externalDisplays.hasConnected(),
+            active = externalDisplays.hasActive()
         )
         Log.i(
             TAG,
@@ -4294,32 +4152,11 @@ class SleepManagerService : Service() {
         }
     }
 
-    private fun isExternalDisplay(display: Display): Boolean {
-        if (display.displayId == Display.DEFAULT_DISPLAY) return false
-        val name = display.name.lowercase()
-        return name.contains("dp screen") ||
-            name.contains("hdmi") ||
-            name.contains("external")
-    }
-
-    private fun hasExternalDisplayConnected(): Boolean =
-        displayManager
-            ?.displays
-            ?.any(::isExternalDisplay) == true
-
-    private fun hasActiveExternalDisplay(): Boolean =
-        displayManager
-            ?.displays
-            ?.any { display ->
-                isExternalDisplay(display) &&
-                    display.state == Display.STATE_ON
-            } == true
-
     private fun refreshExternalDisplayState(reason: String) {
         if (!shouldMonitorLid()) return
 
-        val connected = hasExternalDisplayConnected()
-        val active = hasActiveExternalDisplay()
+        val connected = externalDisplays.hasConnected()
+        val active = externalDisplays.hasActive()
         val wasConnected =
             clamshellDisplayState.updateExternalDisplay(
                 connected = connected,
@@ -4328,7 +4165,7 @@ class SleepManagerService : Service() {
 
         if (connected) {
             handler.removeCallbacks(dockDisconnectRunnable)
-            restoreOwnedChargingSeparation("Dock connected")
+            chargingSeparation.restoreOwned("Dock connected")
             if (
                 AppPreferences.manageClosedLidProtection(this) &&
                 clamshellLidState.isClosed &&
@@ -4360,18 +4197,18 @@ class SleepManagerService : Service() {
     private fun handleDockDisconnect() {
         if (!shouldMonitorLid() || !clamshellLidState.isClosed) return
 
-        if (hasExternalDisplayConnected()) {
+        if (externalDisplays.hasConnected()) {
             clamshellDisplayState.updateExternalDisplay(
                 connected = true,
-                active = hasActiveExternalDisplay()
+                active = externalDisplays.hasActive()
             )
             closedLidState.clearAwakeOverride()
-            restoreOwnedChargingSeparation("Dock still connected")
+            chargingSeparation.restoreOwned("Dock still connected")
             return
         }
 
         clamshellDisplayState.clearExternalDisplay()
-        applyClosedLidChargingSeparation("Dock disconnected")
+        chargingSeparation.applyForClosedLid("Dock disconnected")
 
         if (!AppPreferences.manageClosedLidProtection(this)) {
             return
@@ -4426,7 +4263,7 @@ class SleepManagerService : Service() {
 
     private fun shouldBypassClosedLidProtection(): Boolean {
         if (!clamshellLidState.isClosed || closedLidState.sleepIntent) return false
-        return hasExternalDisplayConnected() || closedLidState.awakeOverride
+        return externalDisplays.hasConnected() || closedLidState.awakeOverride
     }
 
     private fun isClosedLidFalseWakeNow(): Boolean {
