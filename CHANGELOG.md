@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.8.2 — 2026-12-18
+
+### Battery history
+- New **Stats → Battery history** card: battery level with awake/standby, charging, lid and external-display tracks over the last 24 hours or 7 days.
+- Shows blocked false wakes and periods that were not recorded; tap the chart to see a period's duration, battery level and power state.
+- History is recorded by the service while SleepManager is enabled, kept for 7 days on the device only, with no polling, alarms or extra wake locks.
+- Recording contributed by @gildor (#57).
+
+### Smoother UI
+- Home no longer reads packages, system files or device policy while drawing; those checks run on the background refresh.
+- Home is split into independent cards, renders as a single scroll surface, and defers live updates until a swipe settles.
+- The navigation drawer opens from the menu button only, so diagonal swipes always scroll.
+- Release builds now install AndroidX/Compose baseline profiles and are optimized with R8 (app code unchanged), roughly a third of the previous APK size.
+
+### Reliability
+- The service ignores late callbacks after it is stopped.
+- The closed-lid state is read off the main thread when monitoring starts.
+- Explicit refresh requests are coalesced, and a failed background refresh no longer retries in a loop.
+- Charging Separation, external-display detection, Tailscale verification, Battery Saver, BasicSync wake restore and the Syncthing pre-sleep check moved out of the main service into dedicated classes, with no behavior change.
+- Helper 1.1.1 is no longer part of the compatibility matrix.
+
+### Compatibility
+- Main app: **0.8.2 / versionCode 572**.
+- Helper remains **1.1.7 / versionCode 1121**.
+- Existing signing identity and Android 9+ minimum remain unchanged.
+- Validated on AYN Thor: update over 0.8.1 keeps settings, sleep/wake cycles with Wi-Fi, Bluetooth and Syncthing-Fork, and the new Stats card.
+
+---
+
 ## 0.8.1 — 2026-11-27
 
 ### RAOfflineProxy compatibility
