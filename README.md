@@ -45,7 +45,7 @@ Recent compatible AYN and Retroid handhelds do not require the Helper.
 The [Wiki](https://github.com/Baggio94/SleepManager/wiki) covers installation, device-specific recommendations, system controls, integrations, advanced settings and troubleshooting.
 
 - [Quick Start](https://github.com/Baggio94/SleepManager/wiki/Quick-Start) · [Your Handheld](https://github.com/Baggio94/SleepManager/wiki/Your-Handheld)
-- [App Integrations](https://github.com/Baggio94/SleepManager/wiki/App-Integrations) · [Advanced Sync Behavior](https://github.com/Baggio94/SleepManager/wiki/Advanced-Sync-Behavior)
+- [App Integrations](https://github.com/Baggio94/SleepManager/wiki#app-integrations) · [Advanced Sync Behavior](https://github.com/Baggio94/SleepManager/wiki/Advanced-Sync-Behavior)
 - [Troubleshooting & FAQ](https://github.com/Baggio94/SleepManager/wiki/Troubleshooting-and-FAQ) · [Reporting an Issue](https://github.com/Baggio94/SleepManager/wiki/Reporting-an-Issue)
 - [Changelog](CHANGELOG.md) · [Release Notes](RELEASE_NOTES.md)
 

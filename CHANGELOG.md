@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.2 — 2026-12-18
+## 0.9.0 — 2026-12-20
 
 ### Battery history
 - New **Stats → Battery history** card over the last 24 hours or 7 days, headed by total standby time, average standby drain (%/h) and blocked false wakes.
@@ -26,7 +26,7 @@
 - Helper 1.1.1 is no longer part of the compatibility matrix.
 
 ### Compatibility
-- Main app: **0.8.2 / versionCode 572**.
+- Main app: **0.9.0 / versionCode 572**.
 - Helper remains **1.1.7 / versionCode 1121**.
 - Existing signing identity and Android 9+ minimum remain unchanged.
 - Validated on AYN Thor: update over 0.8.1 keeps settings, sleep/wake cycles with Wi-Fi, Bluetooth and Syncthing-Fork, and the new Stats card.
