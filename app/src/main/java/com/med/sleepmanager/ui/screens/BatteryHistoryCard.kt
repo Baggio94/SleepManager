@@ -675,11 +675,12 @@ private fun HistorySelectionDetails(
         else -> null
     }
     val drain = standbyDrain(session, startPercent, endPercent, powerSummary)?.let { (drop, perHour) ->
-        stringResource(
-            R.string.history_drain_value,
-            formatPercentOneDecimal(drop),
-            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(perHour))
-        )
+        val rate = stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(perHour))
+        if (drop < 0.05) {
+            stringResource(R.string.history_drain_value_none, rate)
+        } else {
+            stringResource(R.string.history_drain_value, formatPercentOneDecimal(drop), rate)
+        }
     }
     val power = stringResource(
         when (powerSummary) {

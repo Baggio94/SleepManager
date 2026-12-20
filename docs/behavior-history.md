@@ -9,14 +9,16 @@ the Helper protocol or the existing battery averages.
 The Stats page shows a *Battery history* card:
 
 - **24 hours / 7 days** range, using the same option buttons as the grace period.
-- A battery line with 0/50/100 % guides, then thin tracks for **Activity**
-  (awake in the accent color, standby in a lighter tint), **Power** (charging),
-  and, only when that data exists, **Lid** (closed) and **Display** (external
-  display connected). Small dots mark blocked false wakes; hatched areas were not
-  recorded (service stopped or process killed).
-- Tapping the chart selects a period. Its duration, battery level start → end, power
-  and blocked false wakes are shown below, in the same metric style as the rest
-  of Stats.
+- A battery line with 0/50/100 % guides, then one yes/no track per question:
+  **Awake**, **Charging**, and, only when the device reports them, **Lid closed**
+  and **Ext. display**. The colored part means "yes". Dots mark blocked false
+  wakes; hatched areas were not recorded (service stopped or process killed).
+  The legend only explains those two markers, and only when they are present.
+- Tap the chart, or slide a finger sideways across it, to select a period. Two
+  lines below show its state, time and duration, then battery level, standby
+  drain (% and %/h), power state and blocked false wakes.
+- While history is younger than the selected range, the chart zooms onto the
+  recorded period and says since when it has been recording.
 
 The journal is read on an I/O thread when the card is visible and refreshed once
 a minute. `BehaviorHistoryChartBuilder` turns sessions into a clipped, immutable

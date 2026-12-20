@@ -4,7 +4,9 @@
 
 ### Battery history
 - New **Stats → Battery history** card: battery level with awake/standby, charging, lid and external-display tracks over the last 24 hours or 7 days.
-- Shows blocked false wakes and periods that were not recorded; tap the chart to see a period's duration, battery level, power state and standby drain (% and %/h).
+- One yes/no track each for **Awake**, **Charging**, **Lid closed** and **Ext. display**; lid and display tracks only appear on devices that report them.
+- Dots mark blocked false wakes and hatching marks periods that were not recorded.
+- Tap or slide a finger across the chart to inspect a period: duration, battery level, standby drain (% and %/h), power state and false wakes, on two lines.
 - While history is still young, the chart zooms onto the recorded period and shows since when it has been recording.
 - History is recorded by the service while SleepManager is enabled, kept for 7 days on the device only, with no polling, alarms or extra wake locks.
 - Recording contributed by @gildor (#57).
