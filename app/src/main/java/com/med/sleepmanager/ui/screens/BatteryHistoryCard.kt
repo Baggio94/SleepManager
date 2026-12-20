@@ -290,9 +290,15 @@ private fun HistoryRangeSelector(
 
 @Composable
 private fun historySummary(chart: BehaviorHistoryChart): String {
+    val standbyHours = chart.standbyMs / 3_600_000L
     val standby = stringResource(
         R.string.history_summary_standby,
-        formatSleepSessionDuration(chart.standbyMs)
+        if (standbyHours >= 24) {
+            // Same "5d 7h" style as the standby estimate elsewhere in Stats.
+            stringResource(R.string.stats_days_hours, (standbyHours / 24).toInt(), (standbyHours % 24).toInt())
+        } else {
+            formatSleepSessionDuration(chart.standbyMs)
+        }
     )
     val drain = chart.averageStandbyDrainPerHour?.let {
         stringResource(
