@@ -21,8 +21,6 @@ SleepManager helps Android handhelds, phones and tablets use less battery while 
 
 ## App Integrations
 
-SleepManager can temporarily control supported background apps during sleep and restore them on wake.
-
 - [Syncthing-Fork](https://github.com/Baggio94/SleepManager/wiki/Syncthing-Fork)
 - [BasicSync](https://github.com/Baggio94/SleepManager/wiki/BasicSync)
 - [RAOfflineProxy](https://github.com/Baggio94/SleepManager/wiki/RAOfflineProxy)
