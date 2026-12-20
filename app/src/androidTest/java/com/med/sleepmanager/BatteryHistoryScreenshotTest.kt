@@ -90,6 +90,18 @@ class BatteryHistoryScreenshotTest {
         tapChartAt(nowMinus = 18 * hour)
         capture("history-day-night-selected-dark.png")
 
+        // 2b. Finger sliding across the chart: cursor + live details.
+        val chart = composeRule.onNodeWithTag("history_chart")
+        chart.performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(width * 0.35f, height * 0.3f))
+            moveTo(androidx.compose.ui.geometry.Offset(width * 0.5f, height * 0.3f))
+            moveTo(androidx.compose.ui.geometry.Offset(width * 0.62f, height * 0.3f))
+        }
+        composeRule.waitForIdle()
+        capture("history-scrubbing-dark.png")
+        chart.performTouchInput { up() }
+        composeRule.waitForIdle()
+
         // 3. The same week in the 7-day view.
         list().performScrollToNode(hasTestTag("history_range_week"))
         composeRule.onNodeWithTag("history_range_week").performClick()

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -85,7 +89,6 @@ private val BatteryAreaHeight = 104.dp
 private val TrackHeight = 10.dp
 private val TrackGap = 8.dp
 private val AxisHeight = 20.dp
-private val LabelGutter = 56.dp
 
 private const val RELOAD_INTERVAL_MS = 60_000L
 
@@ -313,22 +316,33 @@ private fun HistoryChart(
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
     val textMeasurer = rememberTextMeasurer()
 
-    val trackLabels = buildList {
-        add(stringResource(R.string.history_track_activity))
-        add(stringResource(R.string.history_track_power))
-        if (chart.hasLidData) add(stringResource(R.string.history_track_lid))
-        if (chart.hasDisplayData) add(stringResource(R.string.history_track_display))
+    // One yes/no question per track: the colored part means "yes".
+    val tracks = buildList {
+        add(HistoryTrack.AWAKE to stringResource(R.string.history_track_awake))
+        add(HistoryTrack.CHARGING to stringResource(R.string.history_track_charging))
+        if (chart.hasLidData) add(HistoryTrack.LID_CLOSED to stringResource(R.string.history_track_lid_closed))
+        if (chart.hasDisplayData) {
+            add(HistoryTrack.EXTERNAL_DISPLAY to stringResource(R.string.history_track_external_display))
+        }
     }
+    val trackLabels = tracks.map { it.second }
+    val density = LocalDensity.current
+    // Left gutter wide enough for the longest label ("Ext. display", "100%").
+    val gutterPx = remember(trackLabels, labelStyle, density) {
+        val widest = (trackLabels + "100%").maxOf { textMeasurer.measure(it, labelStyle).size.width }
+        widest + with(density) { 10.dp.toPx() }
+    }
+    val haptics = LocalHapticFeedback.current
+    var scrubX by remember(chart) { mutableStateOf<Float?>(null) }
     val axisLabels = remember(chart.fromMs, chart.toMs) {
         axisTicks(chart.fromMs, chart.toMs)
     }
 
     val palette = ChartPalette(
         awake = colors.primary,
-        standby = colors.primary.copy(alpha = 0.32f),
         battery = colors.primary,
         charging = ChargingColor,
-        lid = colors.onSurfaceVariant.copy(alpha = 0.32f),
+        lid = colors.onSurfaceVariant.copy(alpha = 0.45f),
         display = DisplayColor,
         track = colors.surfaceContainerHighest,
         grid = colors.outlineVariant,
@@ -344,18 +358,40 @@ private fun HistoryChart(
             .height(chartHeight(trackLabels.size))
             .testTag("history_chart")
             .semantics { this.contentDescription = contentDescription }
-            .pointerInput(chart) {
+            .pointerInput(chart, gutterPx) {
                 detectTapGestures { position ->
-                    val gutter = LabelGutter.toPx()
-                    val plotWidth = size.width - gutter
-                    if (position.x < gutter || plotWidth <= 0f) return@detectTapGestures
-                    val fraction = (position.x - gutter) / plotWidth
-                    val time = chart.fromMs + ((chart.toMs - chart.fromMs) * fraction).toLong()
-                    chart.activityAt(time)?.let(onSelect)
+                    chart.activityAtX(position.x, gutterPx, size.width.toFloat())?.let(onSelect)
                 }
             }
+            // Slide a finger sideways to scrub through periods. Vertical
+            // drags are left to the page, which keeps scrolling normally.
+            .pointerInput(chart, gutterPx) {
+                var lastStart: Long? = null
+                fun scrubTo(x: Float) {
+                    val clamped = x.coerceIn(gutterPx, size.width.toFloat())
+                    scrubX = clamped
+                    chart.activityAtX(clamped, gutterPx, size.width.toFloat())?.let { span ->
+                        if (span.session.startedAt != lastStart) {
+                            if (lastStart != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            lastStart = span.session.startedAt
+                            onSelect(span)
+                        }
+                    }
+                }
+                detectHorizontalDragGestures(
+                    onDragStart = { offset -> lastStart = null; scrubTo(offset.x) },
+                    onDragEnd = { scrubX = null },
+                    onDragCancel = { scrubX = null },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        scrubTo(change.position.x)
+                    }
+                )
+            }
     ) {
-        val gutter = LabelGutter.toPx()
+        val gutter = gutterPx
         val plotLeft = gutter
         val plotRight = size.width
         val plotWidth = (plotRight - plotLeft).coerceAtLeast(1f)
@@ -435,23 +471,24 @@ private fun HistoryChart(
                 val right = maxOf(x(spanItem.endMs).coerceIn(plotLeft, plotRight), left + minWidth)
                 drawRect(color, Offset(left, top), Size(right - left, trackHeight))
             }
-            when (index) {
-                0 -> chart.activity.forEach {
-                    bar(it.span, if (it.session.state == BehaviorState.AWAKE) palette.awake else palette.standby)
-                }
-                1 -> chart.externalPower.forEach { bar(it, palette.charging) }
-                2 -> if (chart.hasLidData) {
-                    chart.lidClosed.forEach { bar(it, palette.lid) }
-                } else {
-                    chart.externalDisplay.forEach { bar(it, palette.display) }
-                }
-                else -> chart.externalDisplay.forEach { bar(it, palette.display) }
+            when (tracks[index].first) {
+                HistoryTrack.AWAKE -> chart.activity
+                    .filter { it.session.state == BehaviorState.AWAKE }
+                    .forEach { bar(it.span, palette.awake) }
+                HistoryTrack.CHARGING -> chart.externalPower.forEach { bar(it, palette.charging) }
+                HistoryTrack.LID_CLOSED -> chart.lidClosed.forEach { bar(it, palette.lid) }
+                HistoryTrack.EXTERNAL_DISPLAY -> chart.externalDisplay.forEach { bar(it, palette.display) }
             }
         }
 
         // Blocked false wakes, just above the activity track.
         chart.protectedWakes.forEach { time ->
             drawCircle(palette.marker, 2.5.dp.toPx(), Offset(x(time), tracksTop - trackGap * 0.75f))
+        }
+
+        // Scrub cursor while a finger slides across the chart.
+        scrubX?.let { cx ->
+            drawLine(palette.battery, Offset(cx, batteryTop), Offset(cx, contentBottom), 1.5.dp.toPx())
         }
 
         // Time axis.
@@ -463,9 +500,17 @@ private fun HistoryChart(
     }
 }
 
+private enum class HistoryTrack { AWAKE, CHARGING, LID_CLOSED, EXTERNAL_DISPLAY }
+
+private fun BehaviorHistoryChart.activityAtX(x: Float, gutter: Float, width: Float): HistoryActivitySpan? {
+    val plotWidth = width - gutter
+    if (x < gutter || plotWidth <= 0f) return null
+    val fraction = (x - gutter) / plotWidth
+    return activityAt(fromMs + ((toMs - fromMs) * fraction).toLong())
+}
+
 private class ChartPalette(
     val awake: Color,
-    val standby: Color,
     val battery: Color,
     val charging: Color,
     val lid: Color,
@@ -551,21 +596,17 @@ private fun axisTicks(fromMs: Long, toMs: Long): List<AxisTick> {
     }
 }
 
+/** Tracks are self-describing; the legend only explains dots and hatching. */
 @Composable
 private fun HistoryLegend(chart: BehaviorHistoryChart) {
     val colors = MaterialTheme.colorScheme
+    if (chart.protectedWakes.isEmpty() && chart.gaps.isEmpty()) return
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        LegendItem(colors.primary, stringResource(R.string.history_state_awake))
-        LegendItem(colors.primary.copy(alpha = 0.32f), stringResource(R.string.history_state_standby))
-        LegendItem(ChargingColor, stringResource(R.string.history_legend_charging))
-        if (chart.hasLidData) {
-            LegendItem(colors.onSurfaceVariant.copy(alpha = 0.32f), stringResource(R.string.history_legend_lid_closed))
-        }
-        if (chart.hasDisplayData) {
-            LegendItem(DisplayColor, stringResource(R.string.history_legend_display))
+        if (chart.protectedWakes.isNotEmpty()) {
+            LegendItem(colors.onSurface.copy(alpha = 0.75f), stringResource(R.string.history_legend_false_wake))
         }
         if (chart.gaps.isNotEmpty()) {
             LegendItem(
@@ -614,63 +655,63 @@ private fun HistorySelectionDetails(
         formatPeriod(session.startedAt, session.endedAt, if (ongoing) now else null)
     }
 
-    Column(
-        modifier = Modifier.testTag("history_selection"),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            stringResource(R.string.history_detail_title, stateLabel, period),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+    val startPercent = session.startBattery?.let { it.precisePercent ?: it.percent?.toDouble() }
+    val endPercent = session.endBattery?.let { it.precisePercent ?: it.percent?.toDouble() }
+    val powerSummary = chart.powerDuring(HistorySpan(session.startedAt, session.endedAt))
 
-        val startPercent = session.startBattery?.let { it.precisePercent ?: it.percent?.toDouble() }
-        val endPercent = session.endBattery?.let { it.precisePercent ?: it.percent?.toDouble() }
-        val battery = when {
-            startPercent != null && endPercent != null -> stringResource(
+    val battery = when {
+        startPercent != null && endPercent != null -> stringResource(
+            R.string.history_detail_battery_line,
+            stringResource(
                 R.string.history_detail_battery,
                 stringResource(R.string.stats_percent_value, formatPercentOneDecimal(startPercent)),
                 stringResource(R.string.stats_percent_value, formatPercentOneDecimal(endPercent))
             )
-            startPercent != null -> stringResource(
-                R.string.stats_percent_value,
-                formatPercentOneDecimal(startPercent)
-            )
-            else -> stringResource(R.string.stats_unavailable)
-        }
-        val powerSummary = chart.powerDuring(HistorySpan(session.startedAt, session.endedAt))
-        val power = stringResource(
-            when (powerSummary) {
-                BehaviorHistoryChart.PowerSummary.ON_BATTERY -> R.string.history_power_on_battery
-                BehaviorHistoryChart.PowerSummary.CHARGING -> R.string.history_power_charging
-                BehaviorHistoryChart.PowerSummary.PARTLY_CHARGING -> R.string.history_power_partly_charging
-            }
         )
+        startPercent != null -> stringResource(
+            R.string.history_detail_battery_line,
+            stringResource(R.string.stats_percent_value, formatPercentOneDecimal(startPercent))
+        )
+        else -> null
+    }
+    val drain = standbyDrain(session, startPercent, endPercent, powerSummary)?.let { (drop, perHour) ->
+        stringResource(
+            R.string.history_drain_value,
+            formatPercentOneDecimal(drop),
+            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(perHour))
+        )
+    }
+    val power = stringResource(
+        when (powerSummary) {
+            BehaviorHistoryChart.PowerSummary.ON_BATTERY -> R.string.history_power_on_battery
+            BehaviorHistoryChart.PowerSummary.CHARGING -> R.string.history_power_charging
+            BehaviorHistoryChart.PowerSummary.PARTLY_CHARGING -> R.string.history_power_partly_charging
+        }
+    )
+    val falseWakes = when (session.protectedWakeCount) {
+        0 -> null
+        1 -> stringResource(R.string.history_summary_false_wakes_singular)
+        else -> stringResource(R.string.history_summary_false_wakes_plural, session.protectedWakeCount)
+    }
 
-        StatsGrid(
-            metrics = buildList {
-                add(
-                    stringResource(R.string.stats_duration) to
-                        formatSleepSessionDuration(session.endedAt - session.startedAt)
-                )
-                add(stringResource(R.string.history_detail_battery_label) to battery)
-                add(stringResource(R.string.history_track_power) to power)
-                standbyDrain(session, startPercent, endPercent, powerSummary)?.let { (drop, perHour) ->
-                    add(
-                        stringResource(R.string.stats_drain) to stringResource(
-                            R.string.history_drain_value,
-                            formatPercentOneDecimal(drop),
-                            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(perHour))
-                        )
-                    )
-                }
-                if (session.protectedWakeCount > 0) {
-                    add(
-                        stringResource(R.string.history_false_wakes_label) to
-                            session.protectedWakeCount.toString()
-                    )
-                }
-            }
+    Column(
+        modifier = Modifier.testTag("history_selection"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            stringResource(
+                R.string.history_detail_heading,
+                stateLabel,
+                period,
+                formatSleepSessionDuration(session.endedAt - session.startedAt)
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            listOfNotNull(battery, drain, power, falseWakes).joinToString(" · "),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
