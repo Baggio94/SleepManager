@@ -18,6 +18,7 @@
 - Release builds now install AndroidX/Compose baseline profiles and are optimized with R8 (app code unchanged), roughly a third of the previous APK size.
 
 ### Reliability
+- Battery Saver during sleep no longer forces Android's dark theme. On a light or automatic system theme, turning it off on wake switched the theme just as apps resumed, which could make the stock launcher crash ("Quickstep has stopped") behind a third-party home app such as Cocoon. SleepManager now sets Battery Saver's `enable_night_mode=false` for the sleep and restores the original policy on wake, on disable and after a restart.
 - The service ignores late callbacks after it is stopped.
 - The closed-lid state is read off the main thread when monitoring starts.
 - Explicit refresh requests are coalesced, and a failed background refresh no longer retries in a loop.

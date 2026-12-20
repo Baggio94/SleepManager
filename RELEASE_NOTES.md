@@ -12,6 +12,7 @@ SleepManager 0.8.2 adds a **7-day battery history**, makes the app **smoother**,
 - The navigation drawer now opens from the menu button only, so diagonal swipes on Home always scroll.
 - Faster, smaller release build (about a third of the previous size).
 - More robust background service on stop and when closed-lid monitoring starts.
+- Fixed "Quickstep has stopped" on wake for some handhelds using a light theme with Battery Saver during sleep and a third-party home app.
 
 ## Compatibility
 

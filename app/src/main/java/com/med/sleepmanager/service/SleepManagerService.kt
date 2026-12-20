@@ -862,6 +862,11 @@ class SleepManagerService : Service() {
         val batterySaverOwned =
             DeviceControlStore.batterySaver(this)
 
+        if (!batterySaverOwned.owned) {
+            // A policy change left behind by an interrupted cycle.
+            batterySaver.restoreDarkThemeSetting("Recovery")
+        }
+
         if (batterySaverOwned.owned) {
             val realWake = isRealWakeNow()
             val effectivelySleeping =

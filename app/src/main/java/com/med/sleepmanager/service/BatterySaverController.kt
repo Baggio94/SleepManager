@@ -1,8 +1,10 @@
 package com.med.sleepmanager.service
 
+import android.app.UiModeManager
 import android.content.Context
 import android.util.Log
 import com.med.sleepmanager.data.AppPreferences
+import com.med.sleepmanager.rules.BatterySaverConstants
 import com.med.sleepmanager.rules.BatterySaverPolicy
 import com.med.sleepmanager.rules.BatterySaverPowerEventDecision
 import com.med.sleepmanager.rules.BatterySaverRestoreDecision
@@ -116,7 +118,7 @@ internal class BatterySaverController(
             previous = false
         )
 
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
+        if (enableBatterySaverWithoutDarkTheme()) {
             Log.i(TAG, "Battery Saver enabled for sleep")
             DiagnosticsStateStore.recordEvent(
                 context,
@@ -176,7 +178,7 @@ internal class BatterySaverController(
                     context,
                     previous = current
                 )
-                if (DeviceControlController.setBatterySaverEnabled(true)) {
+                if (enableBatterySaverWithoutDarkTheme()) {
                     DeviceControlStore.setBatterySaverDeferredForExternalPower(
                         context,
                         deferred = false
@@ -225,6 +227,14 @@ internal class BatterySaverController(
     }
 
     fun restoreOwned(reason: String): Boolean {
+        val restored = restoreOwnedBatterySaver(reason)
+        // After Battery Saver is back to the user's state, so the theme never
+        // flips while the screen is on.
+        restoreDarkThemeSetting(reason)
+        return restored
+    }
+
+    private fun restoreOwnedBatterySaver(reason: String): Boolean {
         val owned = DeviceControlStore.batterySaver(context)
         if (!owned.owned) return true
 
@@ -313,12 +323,74 @@ internal class BatterySaverController(
             return
         }
 
-        if (DeviceControlController.setBatterySaverEnabled(true)) {
+        if (enableBatterySaverWithoutDarkTheme()) {
             Log.i(TAG, "Battery Saver re-enabled after periodic sync")
         } else {
             Log.w(TAG, "Unable to re-enable Battery Saver after periodic sync")
         }
     }
+
+    /**
+     * Turns Battery Saver on without letting its policy force the dark theme.
+     * Otherwise, on a light or automatic system theme, turning it off on wake
+     * switches the theme at the moment apps resume, which can crash the
+     * stock launcher (Quickstep) running behind a third-party home app.
+     */
+    private fun enableBatterySaverWithoutDarkTheme(): Boolean {
+        suppressBatterySaverDarkTheme()
+        return DeviceControlController.setBatterySaverEnabled(true)
+    }
+
+    private fun suppressBatterySaverDarkTheme() {
+        if (DeviceControlStore.batterySaverConstants(context) != null) return
+        if (systemDarkThemeAlwaysOn()) return
+
+        val original = DeviceControlController.batterySaverConstants().getOrElse {
+            Log.w(TAG, "Battery Saver policy unreadable; dark theme left to Android", it)
+            return
+        }
+        if (BatterySaverConstants.isNightModeDisabled(original)) return
+        val updated = BatterySaverConstants.withNightModeDisabled(original)
+        if (updated == null) {
+            Log.w(TAG, "Battery Saver policy has an unusual value; left untouched")
+            return
+        }
+
+        // Persist the original first, so a crash can still restore it.
+        DeviceControlStore.takeBatterySaverConstantsOwnership(context, original)
+        if (DeviceControlController.setBatterySaverConstants(updated)) {
+            Log.i(TAG, "Battery Saver dark theme disabled for sleep")
+            DiagnosticsStateStore.recordEvent(
+                context,
+                "Sleep → Battery Saver dark theme disabled"
+            )
+        } else {
+            DeviceControlStore.clearBatterySaverConstantsOwnership(context)
+            DiagnosticsStateStore.recordEvent(
+                context,
+                "Sleep → Battery Saver dark theme unchanged"
+            )
+        }
+    }
+
+    /** Puts back the user's original Battery Saver policy, if SleepManager changed it. */
+    fun restoreDarkThemeSetting(reason: String) {
+        val owned = DeviceControlStore.batterySaverConstants(context) ?: return
+        if (DeviceControlController.setBatterySaverConstants(owned.previous)) {
+            DeviceControlStore.clearBatterySaverConstantsOwnership(context)
+            Log.i(TAG, "Battery Saver policy restored after $reason")
+        } else {
+            Log.w(TAG, "Battery Saver policy restore failed after $reason")
+            DiagnosticsStateStore.recordEvent(
+                context,
+                "$reason → Battery Saver policy restore pending"
+            )
+        }
+    }
+
+    private fun systemDarkThemeAlwaysOn(): Boolean =
+        context.getSystemService(UiModeManager::class.java)?.nightMode ==
+            UiModeManager.MODE_NIGHT_YES
 
     private companion object {
         const val TAG = "SleepManager"
