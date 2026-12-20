@@ -290,18 +290,22 @@ private fun HistoryRangeSelector(
 
 @Composable
 private fun historySummary(chart: BehaviorHistoryChart): String {
-    val awake = stringResource(
-        R.string.history_summary_awake,
-        formatSleepSessionDuration(chart.awakeMs)
+    val standby = stringResource(
+        R.string.history_summary_standby,
+        formatSleepSessionDuration(chart.standbyMs)
     )
-    return when (chart.protectedWakeCount) {
-        0 -> awake
-        1 -> awake + " · " + stringResource(R.string.history_summary_false_wakes_singular)
-        else -> awake + " · " + stringResource(
-            R.string.history_summary_false_wakes_plural,
-            chart.protectedWakeCount
+    val drain = chart.averageStandbyDrainPerHour?.let {
+        stringResource(
+            R.string.history_summary_average_drain,
+            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(it))
         )
     }
+    val falseWakes = when (chart.protectedWakeCount) {
+        0 -> null
+        1 -> stringResource(R.string.history_summary_false_wakes_singular)
+        else -> stringResource(R.string.history_summary_false_wakes_plural, chart.protectedWakeCount)
+    }
+    return listOfNotNull(standby, drain, falseWakes).joinToString(" · ")
 }
 
 @Composable

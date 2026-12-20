@@ -36,7 +36,14 @@ data class BehaviorHistoryChart(
     val hasLidData: Boolean,
     val hasDisplayData: Boolean,
     val protectedWakes: List<Long>,
-    val awakeMs: Long
+    val awakeMs: Long,
+    /** Recorded standby time inside the window. */
+    val standbyMs: Long,
+    /**
+     * Battery used per hour of on-battery standby, weighted by duration, over
+     * standby periods of at least 10 minutes. Null when there is none.
+     */
+    val averageStandbyDrainPerHour: Double?
 ) {
     val isEmpty: Boolean get() = activity.isEmpty()
     val protectedWakeCount: Int get() = protectedWakes.size
@@ -97,13 +104,14 @@ object BehaviorHistoryChartBuilder {
             }
         }
 
+        val mergedPower = merge(power)
         return BehaviorHistoryChart(
             fromMs = fromMs,
             toMs = toMs,
             activity = activity,
             gaps = gaps(visible, window),
             batteryLines = batteryLines(visible),
-            externalPower = merge(power),
+            externalPower = mergedPower,
             lidClosed = merge(lid),
             externalDisplay = merge(display),
             hasLidData = hasLid,
@@ -116,8 +124,34 @@ object BehaviorHistoryChartBuilder {
                 .sorted(),
             awakeMs = activity
                 .filter { it.session.state == BehaviorState.AWAKE }
-                .sumOf { it.span.durationMs }
+                .sumOf { it.span.durationMs },
+            standbyMs = activity
+                .filter { it.session.state == BehaviorState.STANDBY }
+                .sumOf { it.span.durationMs },
+            averageStandbyDrainPerHour = averageStandbyDrain(activity, mergedPower)
         )
+    }
+
+    private const val MIN_DRAIN_PERIOD_MS = 10L * 60 * 1000
+
+    private fun averageStandbyDrain(
+        activity: List<HistoryActivitySpan>,
+        power: List<HistorySpan>
+    ): Double? {
+        var dropped = 0.0
+        var hours = 0.0
+        activity.forEach { item ->
+            val session = item.session
+            if (session.state != BehaviorState.STANDBY) return@forEach
+            val duration = session.endedAt - session.startedAt
+            if (duration < MIN_DRAIN_PERIOD_MS) return@forEach
+            if (power.any { overlapMs(it, item.span) > 0 }) return@forEach
+            val start = session.startBattery?.displayPercent() ?: return@forEach
+            val end = session.endBattery?.displayPercent() ?: return@forEach
+            dropped += (start - end).coerceAtLeast(0.0)
+            hours += duration / 3_600_000.0
+        }
+        return if (hours > 0) dropped / hours else null
     }
 
     /** Only holes between recorded sessions; time before history began is not a gap. */

@@ -151,6 +151,35 @@ class BehaviorHistoryChartTest {
         assertNull(result.activityAt(base + 900 * minute))
     }
 
+    @Test fun summaryCountsStandbyAndAveragesOnBatteryDrain() {
+        val result = chart(listOf(
+            // 4 h on battery: 90 -> 88 (0.5 %/h).
+            observation(1, 0, event = BehaviorEvent.START, percent = 90),
+            observation(2, 240, BehaviorState.AWAKE, percent = 88),
+            // 5 min standby: too short to count toward the average.
+            observation(3, 300, percent = 80),
+            observation(4, 305, BehaviorState.AWAKE, percent = 79),
+            // 2 h standby while charging: excluded from the average.
+            observation(5, 360, power = true, percent = 70),
+            observation(6, 480, BehaviorState.AWAKE, power = false, percent = 95),
+            // 1 h on battery: 95 -> 94 (1 %/h).
+            observation(7, 500, percent = 95),
+            observation(8, 560, BehaviorState.AWAKE, percent = 94)
+        ))
+
+        assertEquals((240 + 5 + 120 + 60) * minute, result.standbyMs)
+        // (2 + 1) % over (4 + 1) h.
+        assertEquals(0.6, result.averageStandbyDrainPerHour!!, 1e-9)
+    }
+
+    @Test fun noOnBatteryStandbyMeansNoAverage() {
+        val result = chart(listOf(
+            observation(1, 0, event = BehaviorEvent.START, power = true),
+            observation(2, 120, BehaviorState.AWAKE, power = true)
+        ))
+        assertNull(result.averageStandbyDrainPerHour)
+    }
+
     @Test fun noRecordingsMeansAnEmptyChart() {
         assertTrue(chart(emptyList()).isEmpty)
     }
