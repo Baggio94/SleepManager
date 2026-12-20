@@ -301,10 +301,7 @@ private fun historySummary(chart: BehaviorHistoryChart): String {
         }
     )
     val drain = chart.averageStandbyDrainPerHour?.let {
-        stringResource(
-            R.string.history_summary_average_drain,
-            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(it))
-        )
+        stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(it))
     }
     val falseWakes = when (chart.protectedWakeCount) {
         0 -> null
