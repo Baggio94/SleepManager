@@ -4,7 +4,7 @@ SleepManager 0.8.2 adds a **7-day battery history**, makes the app **smoother**,
 
 ## What's New
 
-- **Battery history** in Stats: see battery level alongside awake and standby periods, charging, lid and external display over the last 24 hours or 7 days. Tap the chart to inspect any period. History stays on your device. Thanks to @gildor for the recording work.
+- **Battery history** in Stats: see battery level alongside awake and standby periods, charging, lid and external display over the last 24 hours or 7 days. Tap the chart to inspect any period, including how much battery standby used per hour. History stays on your device. Thanks to @gildor for the recording work.
 
 ## What's Improved
 
