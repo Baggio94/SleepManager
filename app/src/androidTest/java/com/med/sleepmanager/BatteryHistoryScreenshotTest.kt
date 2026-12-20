@@ -98,6 +98,9 @@ class BatteryHistoryScreenshotTest {
 
         // 4. Light theme, 24-hour view.
         open(dark = false)
+        list().performScrollToNode(hasTestTag("history_range_day"))
+        composeRule.onNodeWithTag("history_range_day").performClick()
+        waitForChart()
         tapChartAt(nowMinus = 18 * hour)
         capture("history-day-light.png")
     }

@@ -207,7 +207,8 @@ private fun historyWindow(loaded: LoadedHistory, range: HistoryRange): HistoryWi
     val to = loaded.loadedAtMs
     val rangeStart = to - range.durationMs
     val firstRecorded = loaded.sessions.minOfOrNull { it.startedAt }
-    if (firstRecorded == null || firstRecorded <= rangeStart) {
+    // Only zoom when history covers clearly less than the range (< 90 %).
+    if (firstRecorded == null || to - firstRecorded >= range.durationMs * 9 / 10) {
         return HistoryWindow(rangeStart, to, null)
     }
     val from = minOf(firstRecorded - FRAME_PADDING_MS, to - MIN_WINDOW_MS)
@@ -567,18 +568,29 @@ private fun HistoryLegend(chart: BehaviorHistoryChart) {
             LegendItem(DisplayColor, stringResource(R.string.history_legend_display))
         }
         if (chart.gaps.isNotEmpty()) {
-            LegendItem(colors.onSurfaceVariant.copy(alpha = 0.35f), stringResource(R.string.history_legend_not_recorded))
+            LegendItem(
+                colors.onSurfaceVariant.copy(alpha = 0.55f),
+                stringResource(R.string.history_legend_not_recorded),
+                hatched = true
+            )
         }
     }
 }
 
 @Composable
-private fun LegendItem(color: Color, label: String) {
+private fun LegendItem(color: Color, label: String, hatched: Boolean = false) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(Modifier.size(8.dp).background(color, CircleShape))
+        if (hatched) {
+            // Same diagonal hatching as unrecorded periods on the chart.
+            Canvas(Modifier.size(10.dp)) {
+                drawHatch(0f, size.width, 0f, size.height, color)
+            }
+        } else {
+            Box(Modifier.size(8.dp).background(color, CircleShape))
+        }
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
