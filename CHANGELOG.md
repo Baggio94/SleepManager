@@ -3,7 +3,7 @@
 ## 0.8.2 — 2026-12-18
 
 ### Battery history
-- New **Stats → Battery history** card over the last 24 hours or 7 days, headed by total standby time, average standby drain (%/h) and blocked false wakes, e.g. "18h 49m standby · 0.33% / h · 1 false wake blocked".
+- New **Stats → Battery history** card over the last 24 hours or 7 days, headed by total standby time, average standby drain (%/h) and blocked false wakes.
 - One yes/no track each for **Awake**, **Charging**, **Lid closed** and **Ext. display**; lid and display tracks only appear on devices that report them.
 - Dots mark blocked false wakes and hatching marks periods that were not recorded.
 - Tap or slide a finger across the chart to inspect a period: duration, battery level, standby drain (% and %/h), power state and false wakes, on two lines.
