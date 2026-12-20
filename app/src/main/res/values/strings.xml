@@ -449,6 +449,8 @@
     <string name="history_detail_title">%1$s · %2$s</string>
     <string name="history_detail_battery">%1$s → %2$s</string>
     <string name="history_detail_now">now</string>
+    <string name="history_recording_since">Recording since %1$s</string>
+    <string name="history_drain_value">−%1$s%% · %2$s</string>
     <string name="history_detail_battery_label">Battery level</string>
     <string name="history_false_wakes_label">False wakes blocked</string>
     <string name="history_power_on_battery">On battery</string>

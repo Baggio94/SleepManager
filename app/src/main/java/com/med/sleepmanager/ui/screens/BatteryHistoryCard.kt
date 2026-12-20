@@ -104,18 +104,24 @@ internal fun BatteryHistoryCard() {
             delay(RELOAD_INTERVAL_MS)
         }
     }
-    val chart = remember(loaded, range) {
-        loaded?.let {
+    val window = remember(loaded, range) { loaded?.let { historyWindow(it, range) } }
+    val chart = remember(loaded, window) {
+        if (loaded == null || window == null) {
+            null
+        } else {
             BehaviorHistoryChartBuilder.build(
-                sessions = it.sessions,
-                fromMs = it.loadedAtMs - range.durationMs,
-                toMs = it.loadedAtMs
+                sessions = loaded!!.sessions,
+                fromMs = window.fromMs,
+                toMs = window.toMs
             )
         }
     }
     var selectedStartMs by remember(range) { mutableStateOf<Long?>(null) }
 
-    StatsCard(title = stringResource(R.string.history_title)) {
+    StatsCard(
+        title = stringResource(R.string.history_title),
+        modifier = Modifier.testTag("history_card")
+    ) {
         HistoryRangeSelector(range = range, onRangeChange = { range = it })
 
         when {
@@ -136,6 +142,16 @@ internal fun BatteryHistoryCard() {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                window?.recordingSinceMs?.let { since ->
+                    Text(
+                        stringResource(
+                            R.string.history_recording_since,
+                            remember(since) { formatMoment(since) }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 HistoryChart(
                     chart = chart,
@@ -176,6 +192,40 @@ private class LoadedHistory(
     val sessions: List<BehaviorSession>,
     val loadedAtMs: Long
 )
+
+/**
+ * The visible time window. While history is younger than the selected range
+ * (fresh install or update), the chart zooms onto what was recorded instead
+ * of showing an almost empty day or week.
+ */
+private class HistoryWindow(val fromMs: Long, val toMs: Long, val recordingSinceMs: Long?)
+
+private const val FRAME_PADDING_MS = 10L * 60 * 1000
+private const val MIN_WINDOW_MS = 60L * 60 * 1000
+
+private fun historyWindow(loaded: LoadedHistory, range: HistoryRange): HistoryWindow {
+    val to = loaded.loadedAtMs
+    val rangeStart = to - range.durationMs
+    val firstRecorded = loaded.sessions.minOfOrNull { it.startedAt }
+    if (firstRecorded == null || firstRecorded <= rangeStart) {
+        return HistoryWindow(rangeStart, to, null)
+    }
+    val from = minOf(firstRecorded - FRAME_PADDING_MS, to - MIN_WINDOW_MS)
+        .coerceAtLeast(rangeStart)
+    return HistoryWindow(from, to, firstRecorded)
+}
+
+private fun formatMoment(timeMs: Long): String {
+    val zone = ZoneId.systemDefault()
+    val locale = Locale.getDefault()
+    val moment = Instant.ofEpochMilli(timeMs).atZone(zone)
+    val time = moment.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+    return if (moment.toLocalDate() == ZonedDateTime.now(zone).toLocalDate()) {
+        time
+    } else {
+        "${moment.format(DateTimeFormatter.ofPattern("EEE d", locale))}, $time"
+    }
+}
 
 private fun loadHistory(context: Context): LoadedHistory {
     val now = System.currentTimeMillis()
@@ -268,8 +318,8 @@ private fun HistoryChart(
         if (chart.hasLidData) add(stringResource(R.string.history_track_lid))
         if (chart.hasDisplayData) add(stringResource(R.string.history_track_display))
     }
-    val axisLabels = remember(chart.fromMs, chart.toMs, range) {
-        axisTicks(chart.fromMs, chart.toMs, range)
+    val axisLabels = remember(chart.fromMs, chart.toMs) {
+        axisTicks(chart.fromMs, chart.toMs)
     }
 
     val palette = ChartPalette(
@@ -462,21 +512,28 @@ private fun DrawScope.drawLabel(
 
 private class AxisTick(val timeMs: Long, val label: String, val labelCenterMs: Long? = null)
 
-private fun axisTicks(fromMs: Long, toMs: Long, range: HistoryRange): List<AxisTick> {
+private val TickStepsMinutes = listOf(15L, 30L, 60L, 120L, 180L, 360L)
+
+private fun axisTicks(fromMs: Long, toMs: Long): List<AxisTick> {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
-    return when (range) {
-        HistoryRange.DAY -> {
+    val spanMinutes = (toMs - fromMs) / 60_000L
+    return when {
+        spanMinutes <= 36 * 60 -> {
+            // About four time labels, on round local times.
+            val step = TickStepsMinutes.firstOrNull { spanMinutes / it <= 4 } ?: 360L
             val formatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale)
-            val start = Instant.ofEpochMilli(fromMs).atZone(zone).truncatedTo(ChronoUnit.HOURS)
-            generateSequence(start.withHour(start.hour - start.hour % 6)) { it.plusHours(6) }
+            val start = Instant.ofEpochMilli(fromMs).atZone(zone).truncatedTo(ChronoUnit.MINUTES)
+            val minuteOfDay = start.hour * 60L + start.minute
+            val first = start.minusMinutes(minuteOfDay % step)
+            generateSequence(first) { it.plusMinutes(step) }
                 .map { it.toInstant().toEpochMilli() to it }
                 .dropWhile { it.first <= fromMs }
                 .takeWhile { it.first < toMs }
                 .map { (time, dateTime) -> AxisTick(time, dateTime.format(formatter)) }
                 .toList()
         }
-        HistoryRange.WEEK -> {
+        else -> {
             val formatter = DateTimeFormatter.ofPattern("EEE d", locale)
             val first = Instant.ofEpochMilli(fromMs).atZone(zone).toLocalDate().plusDays(1)
             generateSequence(first) { it.plusDays(1) }
@@ -569,8 +626,9 @@ private fun HistorySelectionDetails(
             )
             else -> stringResource(R.string.stats_unavailable)
         }
+        val powerSummary = chart.powerDuring(HistorySpan(session.startedAt, session.endedAt))
         val power = stringResource(
-            when (chart.powerDuring(HistorySpan(session.startedAt, session.endedAt))) {
+            when (powerSummary) {
                 BehaviorHistoryChart.PowerSummary.ON_BATTERY -> R.string.history_power_on_battery
                 BehaviorHistoryChart.PowerSummary.CHARGING -> R.string.history_power_charging
                 BehaviorHistoryChart.PowerSummary.PARTLY_CHARGING -> R.string.history_power_partly_charging
@@ -585,6 +643,15 @@ private fun HistorySelectionDetails(
                 )
                 add(stringResource(R.string.history_detail_battery_label) to battery)
                 add(stringResource(R.string.history_track_power) to power)
+                standbyDrain(session, startPercent, endPercent, powerSummary)?.let { (drop, perHour) ->
+                    add(
+                        stringResource(R.string.stats_drain) to stringResource(
+                            R.string.history_drain_value,
+                            formatPercentOneDecimal(drop),
+                            stringResource(R.string.stats_percent_per_hour_value, formatPercentTwoDecimals(perHour))
+                        )
+                    )
+                }
                 if (session.protectedWakeCount > 0) {
                     add(
                         stringResource(R.string.history_false_wakes_label) to
@@ -595,6 +662,25 @@ private fun HistorySelectionDetails(
         )
     }
 }
+
+/** Battery used during an on-battery standby of at least 10 minutes. */
+private fun standbyDrain(
+    session: BehaviorSession,
+    startPercent: Double?,
+    endPercent: Double?,
+    power: BehaviorHistoryChart.PowerSummary
+): Pair<Double, Double>? {
+    if (session.state != BehaviorState.STANDBY) return null
+    if (power != BehaviorHistoryChart.PowerSummary.ON_BATTERY) return null
+    if (startPercent == null || endPercent == null) return null
+    val hours = (session.endedAt - session.startedAt) / 3_600_000.0
+    if (hours < 10.0 / 60) return null
+    val drop = (startPercent - endPercent).coerceAtLeast(0.0)
+    return drop to drop / hours
+}
+
+private fun formatPercentTwoDecimals(value: Double): String =
+    String.format(Locale.getDefault(), "%.2f", value)
 
 private fun formatPeriod(startMs: Long, endMs: Long, ongoingLabel: String?): String {
     val zone = ZoneId.systemDefault()

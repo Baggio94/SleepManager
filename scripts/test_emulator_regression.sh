@@ -46,7 +46,8 @@ collect_diagnostics() {
   adb_target shell dumpsys package com.med.sleepmanager.helper     > "$REPORT_DIR/helper-package.txt" 2>/dev/null || true
   # Screenshots written by BatteryHistoryUiTest into the debug app's files.
   mkdir -p "$REPORT_DIR/screenshots"
-  for shot in history-24h.png history-7d.png history-7d-selected.png; do
+  shots=$(adb_target exec-out run-as com.med.sleepmanager ls files/history-screenshots 2>/dev/null | tr -d '\r')
+  for shot in $shots; do
     adb_target exec-out run-as com.med.sleepmanager \
       cat "files/history-screenshots/$shot" > "$REPORT_DIR/screenshots/$shot" 2>/dev/null || true
     [ -s "$REPORT_DIR/screenshots/$shot" ] || rm -f "$REPORT_DIR/screenshots/$shot"
