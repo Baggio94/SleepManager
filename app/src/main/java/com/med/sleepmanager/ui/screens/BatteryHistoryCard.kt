@@ -679,9 +679,6 @@ private fun standbyDrain(
     return drop to drop / hours
 }
 
-private fun formatPercentTwoDecimals(value: Double): String =
-    String.format(Locale.getDefault(), "%.2f", value)
-
 private fun formatPeriod(startMs: Long, endMs: Long, ongoingLabel: String?): String {
     val zone = ZoneId.systemDefault()
     val locale = Locale.getDefault()
