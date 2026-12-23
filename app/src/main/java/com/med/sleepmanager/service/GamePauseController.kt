@@ -11,7 +11,7 @@ import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.DeviceControlStore
-import com.med.sleepmanager.device.GameFreezer
+import com.med.sleepmanager.device.GameAudio
 import com.med.sleepmanager.device.GameResumeResult
 import com.med.sleepmanager.device.PausedGame
 import com.med.sleepmanager.integration.BasicSyncController
@@ -27,7 +27,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Pauses the open game or emulator during sleep and resumes it on wake.
+ * Pauses the audio of the open game or emulator during sleep and restarts it
+ * on wake.
  *
  * Many emulators keep a silent audio output open while paused. Android then
  * holds a wake lock for it, and the device never reaches deep sleep.
@@ -37,16 +38,14 @@ import java.util.concurrent.TimeUnit
  * restarted service can still resume them.
  */
 internal class GamePauseController(private val context: Context) {
-    private val freezer = GameFreezer(DeviceControlController::executePrivileged)
+    private val audio =
+        GameAudio(context.applicationInfo.sourceDir, DeviceControlController::executePrivileged)
     private val executor = Executors.newSingleThreadScheduledExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /** True from sleep until the next real wake. */
     @Volatile
     private var sleeping = false
-
-    /** Only used on [executor]. */
-    private var keepingResponsive = false
 
     fun pauseForSleep() {
         if (!AppPreferences.pauseGameDuringSleep(context)) return
@@ -87,7 +86,6 @@ internal class GamePauseController(private val context: Context) {
             resume("Recovery")
         } else {
             sleeping = true
-            submit { keepPausedAppsResponsive() }
         }
     }
 
@@ -101,7 +99,7 @@ internal class GamePauseController(private val context: Context) {
             record("Sleep → game not paused · system access unavailable")
             return
         }
-        val open = freezer.focusedPackages()
+        val open = audio.focusedPackages()
         Log.i(TAG, "Open apps at sleep: $open")
         if (open.isEmpty()) {
             record("Sleep → game not paused · open app unknown")
@@ -112,31 +110,7 @@ internal class GamePauseController(private val context: Context) {
         open.forEach { packageName ->
             if (sleeping) pause(packageName, homeApps, neverPause)
         }
-        if (sleeping) keepPausedAppsResponsive() else resumeAll("Wake", attempt = 1)
-    }
-
-    /**
-     * Keeps Android from closing paused apps as "not responding".
-     *
-     * The delay only counts while the CPU is awake, exactly like Android's
-     * own timeouts, so this never wakes the device from deep sleep.
-     */
-    private fun keepPausedAppsResponsive() {
-        if (keepingResponsive) return
-        keepingResponsive = true
-        scheduleResponse()
-    }
-
-    private fun scheduleResponse() {
-        submit(RESPONSE_INTERVAL_MS) {
-            val paused = DeviceControlStore.pausedGames(context)
-            if (!sleeping || paused.isEmpty()) {
-                keepingResponsive = false
-            } else {
-                paused.forEach { if (sleeping) freezer.letRespond(it) }
-                scheduleResponse()
-            }
-        }
+        if (!sleeping) resumeAll("Wake", attempt = 1)
     }
 
     private fun pause(
@@ -166,39 +140,29 @@ internal class GamePauseController(private val context: Context) {
         }
         if (DeviceControlStore.pausedGames(context).any { it.packageName == packageName }) return
 
-        val located = freezer.locate(packageName, info.uid)
-        if (located == null) {
-            record("Sleep → $name not paused · process not found")
-            return
+        val players = audio.playing(info.uid)
+        Log.i(TAG, "Audio players at sleep: $packageName $players")
+        when {
+            players == null -> record("Sleep → $name audio could not be paused")
+            players.ids.isNotEmpty() -> {
+                val game = PausedGame(packageName, info.uid, players.ids)
+                DeviceControlStore.addPausedGame(context, game)
+                if (audio.pause(game)) {
+                    record("Sleep → $name audio paused")
+                } else {
+                    // Kept in the store: a pause without an answer may still have worked.
+                    Log.w(TAG, "Audio pause was not confirmed: $game")
+                    record("Sleep → $name audio could not be paused")
+                }
+            }
+            players.fixed > 0 -> record("Sleep → $name audio does not support pausing")
+            else -> record("Sleep → $name was not playing audio")
         }
-
-        val attempts =
-            if (located.freezerPath != null) {
-                listOf(located, located.copy(freezerPath = null))
-            } else {
-                listOf(located)
-            }
-        attempts.forEach { game ->
-            DeviceControlStore.addPausedGame(context, game)
-            if (freezer.freeze(game)) {
-                val method = if (game.freezerPath != null) "freezer" else "signal"
-                Log.i(TAG, "Game paused for sleep: $packageName method=$method")
-                record("Sleep → $name paused")
-                return
-            }
-            Log.w(TAG, "Game pause failed: $game")
-            // Undo a pause that may have been applied without being confirmed.
-            if (freezer.resume(game) != GameResumeResult.FAILED) {
-                DeviceControlStore.removePausedGame(context, game)
-            }
-        }
-        record("Sleep → $name could not be paused")
     }
 
     private fun reportActiveAudio() {
-        if (DeviceControlStore.pausedGames(context).isEmpty()) return
-        val active = freezer.audioKeepsDeviceAwake() ?: return
-        Log.i(TAG, "Audio keeps the device awake after game pause: $active")
+        val active = audio.audioKeepsDeviceAwake() ?: return
+        Log.i(TAG, "Audio keeps the device awake after the pause: $active")
         if (active) record("Sleep → audio still active")
     }
 
@@ -206,14 +170,14 @@ internal class GamePauseController(private val context: Context) {
         val paused = DeviceControlStore.pausedGames(context)
         if (paused.isEmpty()) return
 
-        // Resume everything first; logging can wait until the game is back.
-        val results = paused.associateWith(freezer::resume)
+        // Restart everything first; logging can wait until the sound is back.
+        val results = paused.associateWith(audio::resume)
         results.forEach { (game, result) ->
             val name = label(game.packageName)
             when (result) {
                 GameResumeResult.RESUMED -> {
                     DeviceControlStore.removePausedGame(context, game)
-                    record("$reason → $name resumed")
+                    record("$reason → $name audio resumed")
                 }
                 GameResumeResult.CLOSED_DURING_SLEEP -> {
                     DeviceControlStore.removePausedGame(context, game)
@@ -221,7 +185,7 @@ internal class GamePauseController(private val context: Context) {
                 }
                 GameResumeResult.FAILED -> {
                     Log.w(TAG, "Game resume failed attempt=$attempt: $game")
-                    if (attempt == RESUME_ATTEMPTS) record("$reason → $name could not be resumed")
+                    if (attempt == RESUME_ATTEMPTS) record("$reason → $name audio could not be resumed")
                 }
             }
         }
@@ -276,11 +240,8 @@ internal class GamePauseController(private val context: Context) {
     private companion object {
         const val TAG = "SleepManager"
         const val PAUSE_DELAY_MS = 3_000L
-
-        // Android's shortest broadcast timeout is 10 seconds.
-        const val RESPONSE_INTERVAL_MS = 5_000L
         const val AUDIO_CHECK_DELAY_MS = 6_000L
-        const val WAKE_LOCK_TIMEOUT_MS = 20_000L
+        const val WAKE_LOCK_TIMEOUT_MS = 30_000L
         const val RESUME_ATTEMPTS = 5
         const val RESUME_RETRY_MS = 500L
     }

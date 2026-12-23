@@ -60,8 +60,8 @@ class ActivityTimelineBuilderTest {
                 listOf(
                     EventHistoryStore.Event(100L, "Sleep → Battery Saver dark theme disabled"),
                     EventHistoryStore.Event(110L, "Sleep → Battery Saver enabled"),
-                    EventHistoryStore.Event(120L, "Sleep → Eden paused"),
-                    EventHistoryStore.Event(200L, "Wake → Eden resumed"),
+                    EventHistoryStore.Event(120L, "Sleep → Eden audio paused"),
+                    EventHistoryStore.Event(200L, "Wake → Eden audio resumed"),
                     EventHistoryStore.Event(210L, "Wake → Battery Saver restored"),
                     EventHistoryStore.Event(220L, "Wake"),
                     EventHistoryStore.Event(230L, "Wake → PServer radios restored")
@@ -73,11 +73,11 @@ class ActivityTimelineBuilderTest {
             groups.map { it.kind }
         )
         assertEquals(
-            listOf("Eden resumed", "Battery Saver disabled", "Wi-Fi and Bluetooth restored"),
+            listOf("Eden audio resumed", "Battery Saver disabled", "Wi-Fi and Bluetooth restored"),
             groups[0].steps.map { it.text }
         )
         assertEquals(
-            listOf("Battery Saver enabled", "Eden paused"),
+            listOf("Battery Saver enabled", "Eden audio paused"),
             groups[1].steps.map { it.text }
         )
     }
