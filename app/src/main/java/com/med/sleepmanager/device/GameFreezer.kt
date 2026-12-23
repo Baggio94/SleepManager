@@ -122,7 +122,7 @@ class GameFreezer(private val execute: (String) -> Result<String?>) {
         execute(command).getOrNull()?.trim()?.ifEmpty { null }
 
     private companion object {
-        /** Long enough to answer broadcasts, too short to reopen audio. */
+        /** Enough to answer broadcasts; audio only rarely reopens, for seconds. */
         const val RESPONSE_SECONDS = "0.2"
     }
 }
