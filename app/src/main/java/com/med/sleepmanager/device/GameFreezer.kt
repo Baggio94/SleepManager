@@ -74,6 +74,21 @@ class GameFreezer(private val execute: (String) -> Result<String?>) {
                 ?.contains("T (stopped)") == true
         }
 
+    /**
+     * Lets a paused app run for a moment, then pauses it again.
+     *
+     * Android still sends broadcasts to a paused app and closes it as "not
+     * responding" after 10 to 60 seconds without an answer.
+     */
+    fun letRespond(game: PausedGame) {
+        if (game.freezerPath != null) {
+            val file = "${game.freezerPath}/cgroup.freeze"
+            run("echo 0 > $file; sleep $RESPONSE_SECONDS; echo 1 > $file")
+        } else {
+            run("kill -CONT ${game.pid}; sleep $RESPONSE_SECONDS; kill -STOP ${game.pid}")
+        }
+    }
+
     fun resume(game: PausedGame): GameResumeResult {
         val stillPaused =
             if (game.freezerPath != null) {
@@ -105,4 +120,9 @@ class GameFreezer(private val execute: (String) -> Result<String?>) {
 
     private fun run(command: String): String? =
         execute(command).getOrNull()?.trim()?.ifEmpty { null }
+
+    private companion object {
+        /** Long enough to answer broadcasts, too short to reopen audio. */
+        const val RESPONSE_SECONDS = "0.2"
+    }
 }

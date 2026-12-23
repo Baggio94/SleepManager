@@ -56,6 +56,19 @@ class GameFreezerTest {
         assertFalse(device.frozen)
     }
 
+    @Test fun aPausedAppCanRespondAndIsPausedAgain() {
+        val device = device()
+        val freezer = GameFreezer(device::run)
+        val game = freezer.locate("dev.eden.eden_emulator", 10114)!!
+        freezer.letRespond(game)
+        assertEquals(
+            "echo 0 > $path/cgroup.freeze; sleep 0.2; echo 1 > $path/cgroup.freeze",
+            device.commands.last()
+        )
+        freezer.letRespond(game.copy(freezerPath = null))
+        assertEquals("kill -CONT 21808; sleep 0.2; kill -STOP 21808", device.commands.last())
+    }
+
     @Test fun reportsAFreezerThatCannotBeWritten() {
         val freezer = GameFreezer(device(writable = false)::run)
         assertFalse(freezer.freeze(freezer.locate("dev.eden.eden_emulator", 10114)!!))

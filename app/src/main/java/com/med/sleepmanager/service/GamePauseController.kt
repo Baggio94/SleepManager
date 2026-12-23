@@ -42,6 +42,9 @@ internal class GamePauseController(private val context: Context) {
     @Volatile
     private var sleeping = false
 
+    /** Only used on [executor]. */
+    private var keepingResponsive = false
+
     fun pauseForSleep() {
         if (!AppPreferences.pauseGameDuringSleep(context)) return
         sleeping = true
@@ -72,7 +75,12 @@ internal class GamePauseController(private val context: Context) {
 
     /** Called when the service starts, possibly after it was killed during sleep. */
     fun recover(awake: Boolean) {
-        if (awake) resume("Recovery") else sleeping = true
+        if (awake) {
+            resume("Recovery")
+        } else {
+            sleeping = true
+            submit { keepPausedAppsResponsive() }
+        }
     }
 
     fun shutdown() {
@@ -95,7 +103,31 @@ internal class GamePauseController(private val context: Context) {
         open.forEach { packageName ->
             if (sleeping) pause(packageName, homeApps, neverPause)
         }
-        if (!sleeping) resumeAll("Wake", attempt = 1)
+        if (sleeping) keepPausedAppsResponsive() else resumeAll("Wake", attempt = 1)
+    }
+
+    /**
+     * Keeps Android from closing paused apps as "not responding".
+     *
+     * The delay only counts while the CPU is awake, exactly like Android's
+     * own timeouts, so this never wakes the device from deep sleep.
+     */
+    private fun keepPausedAppsResponsive() {
+        if (keepingResponsive) return
+        keepingResponsive = true
+        scheduleResponse()
+    }
+
+    private fun scheduleResponse() {
+        submit(RESPONSE_INTERVAL_MS) {
+            val paused = DeviceControlStore.pausedGames(context)
+            if (!sleeping || paused.isEmpty()) {
+                keepingResponsive = false
+            } else {
+                paused.forEach { if (sleeping) freezer.letRespond(it) }
+                scheduleResponse()
+            }
+        }
     }
 
     private fun pause(
@@ -223,6 +255,9 @@ internal class GamePauseController(private val context: Context) {
     private companion object {
         const val TAG = "SleepManager"
         const val PAUSE_DELAY_MS = 3_000L
+
+        // Android's shortest broadcast timeout is 10 seconds.
+        const val RESPONSE_INTERVAL_MS = 5_000L
         const val WAKE_LOCK_TIMEOUT_MS = 15_000L
         const val RESUME_ATTEMPTS = 5
         const val RESUME_RETRY_MS = 500L
