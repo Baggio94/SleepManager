@@ -118,7 +118,7 @@ internal class BatterySaverController(
             previous = false
         )
 
-        if (enableBatterySaverWithoutDarkTheme()) {
+        if (enableForSleepOnly()) {
             Log.i(TAG, "Battery Saver enabled for sleep")
             DiagnosticsStateStore.recordEvent(
                 context,
@@ -178,7 +178,7 @@ internal class BatterySaverController(
                     context,
                     previous = current
                 )
-                if (enableBatterySaverWithoutDarkTheme()) {
+                if (enableForSleepOnly()) {
                     DeviceControlStore.setBatterySaverDeferredForExternalPower(
                         context,
                         deferred = false
@@ -237,6 +237,10 @@ internal class BatterySaverController(
     private fun restoreOwnedBatterySaver(reason: String): Boolean {
         val owned = DeviceControlStore.batterySaver(context)
         if (!owned.owned) return true
+
+        // Android may already have paused Battery Saver because a charger was
+        // connected. It then looks off, but would return on unplug.
+        if (!owned.previous) DeviceControlController.clearBatterySaverSticky()
 
         val current = DeviceControlController.batterySaverEnabled(context)
         when (
@@ -323,22 +327,32 @@ internal class BatterySaverController(
             return
         }
 
-        if (enableBatterySaverWithoutDarkTheme()) {
+        if (enableForSleepOnly()) {
             Log.i(TAG, "Battery Saver re-enabled after periodic sync")
         } else {
             Log.w(TAG, "Unable to re-enable Battery Saver after periodic sync")
         }
     }
 
+    /** Turns the owned sleep state back on after the service was restarted. */
+    fun reapplyAfterRecovery() {
+        if (enableForSleepOnly()) {
+            Log.i(TAG, "Recovery -> Battery Saver sleep state re-applied")
+        }
+    }
+
     /**
-     * Turns Battery Saver on without letting its policy force the dark theme.
+     * Turns Battery Saver on for this sleep only, so Android does not bring it
+     * back by itself after charging, and without forcing the dark theme.
      * Otherwise, on a light or automatic system theme, turning it off on wake
      * switches the theme at the moment apps resume, which can crash the
      * stock launcher (Quickstep) running behind a third-party home app.
      */
-    private fun enableBatterySaverWithoutDarkTheme(): Boolean {
+    private fun enableForSleepOnly(): Boolean {
         suppressBatterySaverDarkTheme()
-        return DeviceControlController.setBatterySaverEnabled(true)
+        val enabled = DeviceControlController.setBatterySaverEnabled(true)
+        if (enabled) DeviceControlController.clearBatterySaverSticky()
+        return enabled
     }
 
     private fun suppressBatterySaverDarkTheme() {

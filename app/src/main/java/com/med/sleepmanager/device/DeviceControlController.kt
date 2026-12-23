@@ -153,6 +153,18 @@ object DeviceControlController {
         return actual == enabled
     }
 
+    /**
+     * Android marks a manually enabled Battery Saver as "sticky": it pauses
+     * while charging, then comes back by itself when the charger is removed.
+     * Clearing the flag keeps a sleep-only Battery Saver from coming back.
+     */
+    fun clearBatterySaverSticky(): Boolean {
+        val cleared =
+            executePrivileged("settings put global low_power_sticky 0").isSuccess
+        if (!cleared) Log.w(TAG, "Battery Saver sticky flag could not be cleared")
+        return cleared
+    }
+
     /** Current `battery_saver_constants`, or null when unset. Failure = unreadable. */
     fun batterySaverConstants(): Result<String?> =
         executePrivileged("settings get global battery_saver_constants")

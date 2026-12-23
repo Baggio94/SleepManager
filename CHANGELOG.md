@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1 — 2026-12-23
+
+### Reliability
+- Battery Saver no longer stays on after wake when the charger was connected and then removed during sleep below 90% battery. Android marks a manually enabled Battery Saver as "sticky" and turns it back on by itself after charging; SleepManager now clears that flag, so its Battery Saver only lasts for the sleep.
+- Restarting the service during sleep now re-applies Battery Saver with the same protections, including the unchanged theme.
+
+### Compatibility
+- Main app: **0.9.1 / versionCode 573**.
+
 ## 0.9.0 — 2026-12-20
 
 ### Battery history
