@@ -71,7 +71,7 @@ class FullScreenRestoreActivity : Activity() {
             this,
             if (focused) "Wake → full screen restored" else "Wake → full screen could not be restored"
         )
-        finish()
+        finishAndRemoveTask()
         removeTransitions()
     }
 
