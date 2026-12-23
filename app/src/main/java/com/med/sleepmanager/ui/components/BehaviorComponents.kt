@@ -46,6 +46,7 @@ internal fun BehaviorCard(
     wifi: Boolean,
     bluetooth: Boolean,
     batterySaver: Boolean,
+    pauseGame: Boolean,
     syncthing: Boolean,
     tailscale: Boolean,
     jamesDsp: Boolean,
@@ -62,7 +63,7 @@ internal fun BehaviorCard(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val hasSleepAction =
-        wifi || bluetooth || batterySaver || syncthing || tailscale ||
+        wifi || bluetooth || batterySaver || pauseGame || syncthing || tailscale ||
             jamesDsp || basicSync || raOfflineProxy ||
             syncThenStopOnSleepWake
     val hasClamshellBehavior =
@@ -90,12 +91,14 @@ internal fun BehaviorCard(
     val stopRaOfflineProxy =
         stringResource(R.string.behavior_stop_raofflineproxy)
     val enableBatterySaver = stringResource(R.string.behavior_enable_battery_saver)
+    val pauseOpenGame = stringResource(R.string.behavior_pause_game)
     val wifiOff = stringResource(R.string.behavior_wifi_off)
     val bluetoothOff = stringResource(R.string.behavior_bluetooth_off)
     val noScreenOffActions = stringResource(R.string.behavior_no_screen_off_actions)
     val restoreWifi = stringResource(R.string.behavior_restore_wifi)
     val restoreBluetooth = stringResource(R.string.behavior_restore_bluetooth)
     val restoreBatterySaver = stringResource(R.string.behavior_restore_battery_saver)
+    val resumeGame = stringResource(R.string.behavior_resume_game)
     val resumeSyncthing = stringResource(R.string.behavior_resume_syncthing)
     val restoreTailscale = stringResource(R.string.behavior_restore_tailscale)
     val restoreJamesDsp = stringResource(R.string.behavior_restore_jamesdsp)
@@ -114,6 +117,7 @@ internal fun BehaviorCard(
     val wifiLabel = stringResource(R.string.wifi)
     val bluetoothLabel = stringResource(R.string.bluetooth)
     val batterySaverLabel = stringResource(R.string.battery_saver)
+    val pauseGameLabel = stringResource(R.string.pause_game)
     val syncthingLabel = stringResource(R.string.behavior_syncthing)
     val tailscaleLabel = stringResource(R.string.integration_tailscale)
     val jamesDspLabel = stringResource(R.string.integration_jamesdsp)
@@ -144,6 +148,7 @@ internal fun BehaviorCard(
         advancedConditions.forEach {
             add("$onlyIfPrefix $it")
         }
+        if (pauseGame) add(pauseOpenGame)
         if (syncThenStopOnSleepWake) add(syncBeforeSleep)
         if (syncthing) add(pauseSyncthing)
         if (tailscale) add(disconnectTailscale)
@@ -157,6 +162,7 @@ internal fun BehaviorCard(
     }
 
     val wakeLines = buildList {
+        if (pauseGame) add(resumeGame)
         if (wifi) add(restoreWifi)
         if (bluetooth) add(restoreBluetooth)
         if (batterySaver) add(restoreBatterySaver)
@@ -184,6 +190,7 @@ internal fun BehaviorCard(
         if (wifi) add(wifiLabel)
         if (bluetooth) add(bluetoothLabel)
         if (batterySaver) add(batterySaverLabel)
+        if (pauseGame) add(pauseGameLabel)
         if (syncthing) add(syncthingLabel)
         if (tailscale) add(tailscaleLabel)
         if (jamesDsp) add(jamesDspLabel)

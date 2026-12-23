@@ -33,6 +33,15 @@
         <package android:name="me.timschneeberger.rootlessjamesdsp" />
         <package android:name="io.github.sds100.keymapper" />
         <provider android:authorities="com.raofflineproxy.config" />
+        <!-- Tell games and emulators apart from launchers when pausing them. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application

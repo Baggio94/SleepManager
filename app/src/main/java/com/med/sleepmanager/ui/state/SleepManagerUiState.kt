@@ -18,6 +18,7 @@ internal data class SleepManagerUiState(
     val manageWifiEnabled: Boolean = false,
     val manageBluetoothEnabled: Boolean = false,
     val manageBatterySaverEnabled: Boolean = false,
+    val pauseGameEnabled: Boolean = false,
     val chargingSeparationWithLidEnabled: Boolean = false,
     val manageSyncthingEnabled: Boolean = false,
     val manageTailscaleEnabled: Boolean = false,

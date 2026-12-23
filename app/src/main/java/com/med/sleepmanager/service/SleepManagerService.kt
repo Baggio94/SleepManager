@@ -829,6 +829,7 @@ class SleepManagerService : Service() {
         }
     }
 
+    private val gamePause by lazy { GamePauseController(this) }
     private var behaviorHistory: BehaviorHistoryRecorder? = null
     private var observedHistoryLidClosed: Boolean? = null
 
@@ -853,6 +854,7 @@ class SleepManagerService : Service() {
         maybeRestoreDisabledRaOfflineProxyState()
         refreshLidMonitor()
         startBehaviorHistory()
+        gamePause.recover(awake = isRealWakeNow())
         recoverOwnedDeviceControls()
         recoverInterruptedSleepWifiMaintenance()
         Log.i(TAG, "Service started")
@@ -1188,6 +1190,7 @@ class SleepManagerService : Service() {
     }
 
     private fun startOwnedDeviceControlRestoreForDisable() {
+        gamePause.resume("Disable")
         handler.removeCallbacks(ownedDeviceControlRestoreRunnable)
 
         val batteryRestored =
@@ -1410,6 +1413,7 @@ class SleepManagerService : Service() {
 
         if (sleepCycleRuntimeState.consumeFalseWakeResleepPending()) {
             behaviorHistory?.protectedResleep()
+            gamePause.pauseForSleep()
             handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
             Log.i(
                 TAG,
@@ -1441,6 +1445,7 @@ class SleepManagerService : Service() {
         val existingCycle = SleepCycleStore.current(this)
         if (sleepCycleRuntimeState.actionsApplied || existingCycle.active) {
             sleepCycleRuntimeState.markActionsApplied()
+            gamePause.pauseForSleep()
 
             val helperSleepPending =
                 existingCycle.active &&
@@ -1600,6 +1605,7 @@ class SleepManagerService : Service() {
         }
 
         sleepCycleRuntimeState.clearSkippedByConditions()
+        gamePause.pauseForSleep()
 
         val transitionSyncRequested = syncThenStopAvailable()
         if (
@@ -2918,6 +2924,9 @@ class SleepManagerService : Service() {
             return
         }
 
+        // The game comes back first, before any other restore work.
+        gamePause.resume("Wake")
+
         // Only a real wake may cancel sleep-side waits or restoration gates.
         // Advanced diagnostics run off the sleep/wake critical path.
         captureAdvancedDiagnostics(DiagnosticsCycleStore.PHASE_REAL_WAKE)
@@ -3455,6 +3464,9 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
                     handler.removeCallbacks(dockDisconnectRunnable)
                     chargingSeparation.restoreOwned("Lid opened")
+                    // The screen may turn on just before the sensor reports
+                    // the lid as open; that wake was treated as a false one.
+                    if (isRealWakeNow()) gamePause.resume("Lid opened")
                     Log.i(TAG, "SW_LID -> OPEN")
                 }
             },
@@ -4081,6 +4093,7 @@ class SleepManagerService : Service() {
             helperResultReceiverRegistered = false
         }
 
+        gamePause.shutdown()
         running = false
         serviceDestroyed = true
         handler.removeCallbacksAndMessages(null)

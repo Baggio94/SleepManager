@@ -13,6 +13,7 @@ object DeviceControlStore {
     private const val KEY_BATTERY_SAVER_CONSTANTS_PREVIOUS = "battery_saver_constants_previous"
     private const val KEY_CHARGING_SEPARATION_OWNED = "charging_separation_owned"
     private const val KEY_CHARGING_SEPARATION_PREVIOUS = "charging_separation_previous"
+    private const val KEY_PAUSED_GAMES = "paused_games"
     private const val KEY_LAST_SERVICE_RECOVERY = "last_service_recovery"
 
     data class OwnedState(
@@ -108,6 +109,24 @@ object DeviceControlStore {
         prefs(context).edit()
             .remove(KEY_CHARGING_SEPARATION_OWNED)
             .remove(KEY_CHARGING_SEPARATION_PREVIOUS)
+            .commit()
+    }
+
+    /** Apps SleepManager paused for sleep and still has to resume. */
+    fun pausedGames(context: Context): List<PausedGame> =
+        prefs(context).getStringSet(KEY_PAUSED_GAMES, null)
+            .orEmpty()
+            .mapNotNull(PausedGame::decode)
+
+    fun addPausedGame(context: Context, game: PausedGame) =
+        savePausedGames(context, pausedGames(context) + game)
+
+    fun removePausedGame(context: Context, game: PausedGame) =
+        savePausedGames(context, pausedGames(context) - game)
+
+    private fun savePausedGames(context: Context, games: List<PausedGame>) {
+        prefs(context).edit()
+            .putStringSet(KEY_PAUSED_GAMES, games.map(PausedGame::encode).toSet())
             .commit()
     }
 

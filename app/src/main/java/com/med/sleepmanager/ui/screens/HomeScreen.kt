@@ -73,6 +73,7 @@ internal fun HomeContent(
     onManageWifiChange: (Boolean) -> Unit,
     onManageBluetoothChange: (Boolean) -> Unit,
     onManageBatterySaverChange: (Boolean) -> Unit,
+    onPauseGameChange: (Boolean) -> Unit,
     onBatterySaverModeChange: (String) -> Unit,
     onChargingSeparationWithLidChange: (Boolean) -> Unit,
     onManageSyncthingChange: (Boolean) -> Unit,
@@ -179,6 +180,8 @@ internal fun HomeContent(
             batterySaverControlSupported = batterySaverControlSupported,
             currentBatterySaverState = uiState.currentBatterySaverState,
             manageBatterySaver = uiState.manageBatterySaverEnabled,
+            pauseGameSupported = environment.directRadioAvailable,
+            pauseGame = uiState.pauseGameEnabled,
             onManageWifiChange = onManageWifiChange,
             onManageBluetoothChange = onManageBluetoothChange,
             onManageBatterySaverChange = { enabled ->
@@ -187,7 +190,8 @@ internal fun HomeContent(
                     onBatterySaverModeChange(AppPreferences.BATTERY_SAVER_IGNORE)
                 }
                 onServiceRefreshRequested()
-            }
+            },
+            onPauseGameChange = onPauseGameChange
         )
 
         // Render only the warning that exists.
@@ -390,9 +394,12 @@ private fun HomeSystemControlsCard(
     batterySaverControlSupported: Boolean,
     currentBatterySaverState: Boolean,
     manageBatterySaver: Boolean,
+    pauseGameSupported: Boolean,
+    pauseGame: Boolean,
     onManageWifiChange: (Boolean) -> Unit,
     onManageBluetoothChange: (Boolean) -> Unit,
-    onManageBatterySaverChange: (Boolean) -> Unit
+    onManageBatterySaverChange: (Boolean) -> Unit,
+    onPauseGameChange: (Boolean) -> Unit
 ) {
     fun radioSubtitle(ready: Boolean): Int =
         when {
@@ -441,6 +448,22 @@ private fun HomeSystemControlsCard(
                 checked = manageBatterySaver,
                 enabled = true,
                 onCheckedChange = onManageBatterySaverChange
+            )
+        }
+
+        if (pauseGameSupported) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 56.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            SettingRow(
+                icon = R.drawable.ic_pause,
+                title = stringResource(R.string.pause_game),
+                subtitle = stringResource(R.string.home_pause_game_description),
+                checked = pauseGame,
+                enabled = true,
+                onCheckedChange = onPauseGameChange
             )
         }
     }
@@ -876,6 +899,7 @@ private fun HomeBehaviorSummary(
         wifi = uiState.manageWifiEnabled && env.wifiControlReady,
         bluetooth = uiState.manageBluetoothEnabled && env.bluetoothControlReady,
         batterySaver = uiState.manageBatterySaverEnabled && batterySaverControlSupported,
+        pauseGame = uiState.pauseGameEnabled && env.directRadioAvailable,
         syncthing = uiState.manageSyncthingEnabled && env.selectedSyncthingTarget != null,
         tailscale = uiState.manageTailscaleEnabled && env.tailscaleInstalled,
         jamesDsp = uiState.manageJamesDspEnabled && env.jamesDspTarget != null,

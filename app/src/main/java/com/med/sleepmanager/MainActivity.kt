@@ -111,6 +111,12 @@ class MainActivity : ComponentActivity() {
             uiViewModel.update { it.copy(manageBatterySaverEnabled = value) }
         }
 
+    internal var pauseGameEnabledState: Boolean
+        get() = uiState.pauseGameEnabled
+        set(value) {
+            uiViewModel.update { it.copy(pauseGameEnabled = value) }
+        }
+
     internal var chargingSeparationWithLidEnabledState: Boolean
         get() = uiState.chargingSeparationWithLidEnabled
         set(value) {
@@ -679,6 +685,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshManagedDeviceActionSettingsState() {
         manageBatterySaverEnabledState = AppPreferences.manageBatterySaver(this)
+        pauseGameEnabledState = AppPreferences.pauseGameDuringSleep(this)
         chargingSeparationWithLidEnabledState =
             AppPreferences.manageChargingSeparationWithLid(this)
     }
@@ -790,6 +797,10 @@ class MainActivity : ComponentActivity() {
                     onManageBatterySaverChange = { enabled ->
                         AppPreferences.setManageBatterySaver(this@MainActivity, enabled)
                         manageBatterySaverEnabledState = enabled
+                    },
+                    onPauseGameChange = { enabled ->
+                        AppPreferences.setPauseGameDuringSleep(this@MainActivity, enabled)
+                        pauseGameEnabledState = enabled
                     },
                     onChargingSeparationWithLidChange = { enabled ->
                         AppPreferences.setManageChargingSeparationWithLid(

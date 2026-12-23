@@ -310,12 +310,14 @@
     <string name="behavior_stop_basicsync">Stop BasicSync when active</string>
     <string name="behavior_stop_raofflineproxy">Stop RAOfflineProxy after its cache queue is safe</string>
     <string name="behavior_enable_battery_saver">Enable Battery Saver</string>
+    <string name="behavior_pause_game">Pause the open game or emulator</string>
     <string name="behavior_wifi_off">Wi‑Fi off</string>
     <string name="behavior_bluetooth_off">Bluetooth off</string>
     <string name="behavior_no_screen_off_actions">No screen-off actions selected</string>
     <string name="behavior_restore_wifi">Restore Wi‑Fi</string>
     <string name="behavior_restore_bluetooth">Restore Bluetooth</string>
     <string name="behavior_restore_battery_saver">Restore Battery Saver previous state</string>
+    <string name="behavior_resume_game">Resume the paused game first</string>
     <string name="behavior_resume_syncthing">Resume Syncthing‑Fork</string>
     <string name="behavior_restore_tailscale">Restore Tailscale if SleepManager disconnected it</string>
     <string name="behavior_restore_jamesdsp">Restore JamesDSP</string>
@@ -397,6 +399,8 @@
     <string name="home_current_state_off">Current state: OFF</string>
     <string name="home_current_state_checking">Current state: CHECKING…</string>
     <string name="home_battery_saver_description">Enable during sleep and restore the previous state on wake.</string>
+    <string name="pause_game">Pause game (beta)</string>
+    <string name="home_pause_game_description">Pause the open game or emulator during sleep so it cannot drain the battery. Save your game first.</string>
     <string name="home_helper_not_installed_title">Compatibility helper not installed</string>
     <string name="home_helper_not_installed_description">The helper controls Wi‑Fi and Bluetooth without root or Shizuku. It has no launcher icon and runs only when SleepManager asks it to.</string>
     <string name="home_helper_background_title">Helper battery optimization exemption required</string>

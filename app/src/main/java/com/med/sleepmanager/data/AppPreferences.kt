@@ -9,6 +9,7 @@ object AppPreferences {
     private const val KEY_WIFI = "wifi"
     private const val KEY_BLUETOOTH = "bluetooth"
     private const val KEY_BATTERY_SAVER_ACTION = "battery_saver_action"
+    private const val KEY_PAUSE_GAME = "pause_game_during_sleep"
     private const val KEY_CHARGING_SEPARATION_LID = "charging_separation_lid"
     private const val KEY_SYNCTHING = "syncthing"
     private const val KEY_TAILSCALE = "tailscale"
@@ -68,6 +69,12 @@ object AppPreferences {
         }
         editor.apply()
     }
+
+    fun pauseGameDuringSleep(context: Context) =
+        prefs(context).getBoolean(KEY_PAUSE_GAME, false)
+
+    fun setPauseGameDuringSleep(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_PAUSE_GAME, value).apply()
 
     fun manageChargingSeparationWithLid(context: Context) =
         prefs(context).getBoolean(KEY_CHARGING_SEPARATION_LID, false)

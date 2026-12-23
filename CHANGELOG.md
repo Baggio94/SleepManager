@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 — Unreleased
+
+### Pause game during sleep (beta)
+- New Home option for handhelds with direct system control: the open game or emulator is paused three seconds after sleep actions start and resumed first on wake.
+- Many emulators keep a silent audio output open while paused, which stops the device from reaching deep sleep. Pausing them releases it.
+- Launchers, system apps, music, video and navigation apps, and apps SleepManager already controls are never paused.
+- Paused apps are remembered, so a restarted service still resumes them. Activity shows what was paused, resumed or closed by Android during sleep.
+- Off by default. A paused game can still be closed by Android, so save before sleeping.
+
+### Compatibility
+- Main app: **0.10.0 / versionCode 574**.
+
 ## 0.9.1 — 2026-12-23
 
 ### Reliability
