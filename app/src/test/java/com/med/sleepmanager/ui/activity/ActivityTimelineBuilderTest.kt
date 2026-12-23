@@ -60,7 +60,7 @@ class ActivityTimelineBuilderTest {
                 listOf(
                     EventHistoryStore.Event(100L, "Sleep → Battery Saver dark theme disabled"),
                     EventHistoryStore.Event(110L, "Sleep → Battery Saver enabled"),
-                    EventHistoryStore.Event(120L, "Sleep → Eden paused · audio released"),
+                    EventHistoryStore.Event(120L, "Sleep → Eden paused"),
                     EventHistoryStore.Event(200L, "Wake → Eden resumed"),
                     EventHistoryStore.Event(210L, "Wake → Battery Saver restored"),
                     EventHistoryStore.Event(220L, "Wake"),

@@ -63,10 +63,15 @@ internal class GamePauseController(private val context: Context) {
         // Gives the game time to handle the screen turning off, for example
         // to pause itself and write its save file.
         submit(PAUSE_DELAY_MS) {
-            try {
-                if (sleeping) pauseOpenApps()
-            } finally {
-                runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+            if (sleeping) pauseOpenApps()
+            // Android closes an idle audio output after about three seconds,
+            // so checking right after the pause would always report it as open.
+            submit(AUDIO_CHECK_DELAY_MS) {
+                try {
+                    if (sleeping) reportActiveAudio()
+                } finally {
+                    runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
+                }
             }
         }
     }
@@ -176,15 +181,9 @@ internal class GamePauseController(private val context: Context) {
         attempts.forEach { game ->
             DeviceControlStore.addPausedGame(context, game)
             if (freezer.freeze(game)) {
-                val audio =
-                    when (freezer.audioKeepsDeviceAwake()) {
-                        true -> " · audio still active"
-                        false -> " · audio released"
-                        null -> ""
-                    }
                 val method = if (game.freezerPath != null) "freezer" else "signal"
-                Log.i(TAG, "Game paused for sleep: $packageName method=$method$audio")
-                record("Sleep → $name paused$audio")
+                Log.i(TAG, "Game paused for sleep: $packageName method=$method")
+                record("Sleep → $name paused")
                 return
             }
             Log.w(TAG, "Game pause failed: $game")
@@ -194,6 +193,13 @@ internal class GamePauseController(private val context: Context) {
             }
         }
         record("Sleep → $name could not be paused")
+    }
+
+    private fun reportActiveAudio() {
+        if (DeviceControlStore.pausedGames(context).isEmpty()) return
+        val active = freezer.audioKeepsDeviceAwake() ?: return
+        Log.i(TAG, "Audio keeps the device awake after game pause: $active")
+        if (active) record("Sleep → audio still active")
     }
 
     private fun resumeAll(reason: String, attempt: Int) {
@@ -273,7 +279,8 @@ internal class GamePauseController(private val context: Context) {
 
         // Android's shortest broadcast timeout is 10 seconds.
         const val RESPONSE_INTERVAL_MS = 5_000L
-        const val WAKE_LOCK_TIMEOUT_MS = 15_000L
+        const val AUDIO_CHECK_DELAY_MS = 6_000L
+        const val WAKE_LOCK_TIMEOUT_MS = 20_000L
         const val RESUME_ATTEMPTS = 5
         const val RESUME_RETRY_MS = 500L
     }
