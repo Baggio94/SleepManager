@@ -117,6 +117,12 @@ class MainActivity : ComponentActivity() {
             uiViewModel.update { it.copy(pauseGameEnabled = value) }
         }
 
+    internal var restoreFullScreenEnabledState: Boolean
+        get() = uiState.restoreFullScreenEnabled
+        set(value) {
+            uiViewModel.update { it.copy(restoreFullScreenEnabled = value) }
+        }
+
     internal var chargingSeparationWithLidEnabledState: Boolean
         get() = uiState.chargingSeparationWithLidEnabled
         set(value) {
@@ -686,6 +692,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshManagedDeviceActionSettingsState() {
         manageBatterySaverEnabledState = AppPreferences.manageBatterySaver(this)
         pauseGameEnabledState = AppPreferences.pauseGameDuringSleep(this)
+        restoreFullScreenEnabledState = AppPreferences.restoreFullScreenOnWake(this)
         chargingSeparationWithLidEnabledState =
             AppPreferences.manageChargingSeparationWithLid(this)
     }
@@ -801,6 +808,10 @@ class MainActivity : ComponentActivity() {
                     onPauseGameChange = { enabled ->
                         AppPreferences.setPauseGameDuringSleep(this@MainActivity, enabled)
                         pauseGameEnabledState = enabled
+                    },
+                    onRestoreFullScreenChange = { enabled ->
+                        AppPreferences.setRestoreFullScreenOnWake(this@MainActivity, enabled)
+                        restoreFullScreenEnabledState = enabled
                     },
                     onChargingSeparationWithLidChange = { enabled ->
                         AppPreferences.setManageChargingSeparationWithLid(

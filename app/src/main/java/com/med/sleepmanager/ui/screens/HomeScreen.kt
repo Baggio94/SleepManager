@@ -32,6 +32,7 @@ import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyQueueState
 import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
+import com.med.sleepmanager.rules.FullScreenRules
 import com.med.sleepmanager.service.SleepManagerService
 import com.med.sleepmanager.sync.SyncCompletionState
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
@@ -74,6 +75,7 @@ internal fun HomeContent(
     onManageBluetoothChange: (Boolean) -> Unit,
     onManageBatterySaverChange: (Boolean) -> Unit,
     onPauseGameChange: (Boolean) -> Unit,
+    onRestoreFullScreenChange: (Boolean) -> Unit,
     onBatterySaverModeChange: (String) -> Unit,
     onChargingSeparationWithLidChange: (Boolean) -> Unit,
     onManageSyncthingChange: (Boolean) -> Unit,
@@ -182,6 +184,10 @@ internal fun HomeContent(
             manageBatterySaver = uiState.manageBatterySaverEnabled,
             pauseGameSupported = environment.directRadioAvailable,
             pauseGame = uiState.pauseGameEnabled,
+            restoreFullScreenSupported =
+                environment.directRadioAvailable &&
+                    FullScreenRules.isAffectedModel(Build.MODEL),
+            restoreFullScreen = uiState.restoreFullScreenEnabled,
             onManageWifiChange = onManageWifiChange,
             onManageBluetoothChange = onManageBluetoothChange,
             onManageBatterySaverChange = { enabled ->
@@ -191,7 +197,8 @@ internal fun HomeContent(
                 }
                 onServiceRefreshRequested()
             },
-            onPauseGameChange = onPauseGameChange
+            onPauseGameChange = onPauseGameChange,
+            onRestoreFullScreenChange = onRestoreFullScreenChange
         )
 
         // Render only the warning that exists.
@@ -396,10 +403,13 @@ private fun HomeSystemControlsCard(
     manageBatterySaver: Boolean,
     pauseGameSupported: Boolean,
     pauseGame: Boolean,
+    restoreFullScreenSupported: Boolean,
+    restoreFullScreen: Boolean,
     onManageWifiChange: (Boolean) -> Unit,
     onManageBluetoothChange: (Boolean) -> Unit,
     onManageBatterySaverChange: (Boolean) -> Unit,
-    onPauseGameChange: (Boolean) -> Unit
+    onPauseGameChange: (Boolean) -> Unit,
+    onRestoreFullScreenChange: (Boolean) -> Unit
 ) {
     fun radioSubtitle(ready: Boolean): Int =
         when {
@@ -464,6 +474,22 @@ private fun HomeSystemControlsCard(
                 checked = pauseGame,
                 enabled = true,
                 onCheckedChange = onPauseGameChange
+            )
+        }
+
+        if (restoreFullScreenSupported) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 56.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            SettingRow(
+                icon = R.drawable.ic_fullscreen,
+                title = stringResource(R.string.restore_full_screen),
+                subtitle = stringResource(R.string.home_restore_full_screen_description),
+                checked = restoreFullScreen,
+                enabled = true,
+                onCheckedChange = onRestoreFullScreenChange
             )
         }
     }
@@ -900,6 +926,10 @@ private fun HomeBehaviorSummary(
         bluetooth = uiState.manageBluetoothEnabled && env.bluetoothControlReady,
         batterySaver = uiState.manageBatterySaverEnabled && batterySaverControlSupported,
         pauseGame = uiState.pauseGameEnabled && env.directRadioAvailable,
+        restoreFullScreen =
+            uiState.restoreFullScreenEnabled &&
+                env.directRadioAvailable &&
+                FullScreenRules.isAffectedModel(Build.MODEL),
         syncthing = uiState.manageSyncthingEnabled && env.selectedSyncthingTarget != null,
         tailscale = uiState.manageTailscaleEnabled && env.tailscaleInstalled,
         jamesDsp = uiState.manageJamesDspEnabled && env.jamesDspTarget != null,

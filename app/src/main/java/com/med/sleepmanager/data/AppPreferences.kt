@@ -10,6 +10,7 @@ object AppPreferences {
     private const val KEY_BLUETOOTH = "bluetooth"
     private const val KEY_BATTERY_SAVER_ACTION = "battery_saver_action"
     private const val KEY_PAUSE_GAME = "pause_game_during_sleep"
+    private const val KEY_RESTORE_FULL_SCREEN = "restore_full_screen_on_wake"
     private const val KEY_CHARGING_SEPARATION_LID = "charging_separation_lid"
     private const val KEY_SYNCTHING = "syncthing"
     private const val KEY_TAILSCALE = "tailscale"
@@ -75,6 +76,12 @@ object AppPreferences {
 
     fun setPauseGameDuringSleep(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_PAUSE_GAME, value).apply()
+
+    fun restoreFullScreenOnWake(context: Context) =
+        prefs(context).getBoolean(KEY_RESTORE_FULL_SCREEN, false)
+
+    fun setRestoreFullScreenOnWake(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_RESTORE_FULL_SCREEN, value).apply()
 
     fun manageChargingSeparationWithLid(context: Context) =
         prefs(context).getBoolean(KEY_CHARGING_SEPARATION_LID, false)

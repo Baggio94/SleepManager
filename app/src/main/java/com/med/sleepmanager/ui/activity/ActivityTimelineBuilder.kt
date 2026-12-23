@@ -527,6 +527,10 @@ internal object ActivityTimelineBuilder {
             action == "JamesDSP restored" -> "JamesDSP restored"
             action.startsWith("BasicSync restored") -> "BasicSync restored"
 
+            action == "full screen restored" -> "Full screen restored"
+            action == "full screen could not be restored" ->
+                "Full screen could not be restored"
+
             action == "audio still active" ->
                 "Audio is still keeping the device awake"
 

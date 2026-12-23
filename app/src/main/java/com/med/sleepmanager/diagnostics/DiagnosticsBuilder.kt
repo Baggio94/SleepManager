@@ -464,6 +464,7 @@ object DiagnosticsBuilder {
             appendLine("- Bluetooth: ${AppPreferences.manageBluetooth(context)}")
             appendLine("- Battery Saver during sleep: ${AppPreferences.manageBatterySaver(context)}")
             appendLine("- Pause game sound during sleep: ${AppPreferences.pauseGameDuringSleep(context)}")
+            appendLine("- Restore full screen on wake: ${AppPreferences.restoreFullScreenOnWake(context)}")
             appendLine("- Charging Separation with lid closed: ${AppPreferences.manageChargingSeparationWithLid(context)}")
             appendLine("- Syncthing-Fork: ${AppPreferences.manageSyncthing(context)}")
             appendLine("- Tailscale: ${AppPreferences.manageTailscale(context)}")

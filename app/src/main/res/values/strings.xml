@@ -317,6 +317,7 @@
     <string name="behavior_restore_wifi">Restore Wi‑Fi</string>
     <string name="behavior_restore_bluetooth">Restore Bluetooth</string>
     <string name="behavior_restore_battery_saver">Restore Battery Saver previous state</string>
+    <string name="behavior_restore_full_screen">Hide a status bar left over the game</string>
     <string name="behavior_resume_game">Restart the sound of the open game first</string>
     <string name="behavior_resume_syncthing">Resume Syncthing‑Fork</string>
     <string name="behavior_restore_tailscale">Restore Tailscale if SleepManager disconnected it</string>
@@ -399,6 +400,8 @@
     <string name="home_current_state_off">Current state: OFF</string>
     <string name="home_current_state_checking">Current state: CHECKING…</string>
     <string name="home_battery_saver_description">Enable during sleep and restore the previous state on wake.</string>
+    <string name="restore_full_screen">Fix status bar on wake (beta)</string>
+    <string name="home_restore_full_screen_description">Odin 3 can leave the status bar over full-screen games after wake. Hide it again. Buttons held at that moment must be pressed again.</string>
     <string name="pause_game">Pause game sound (beta)</string>
     <string name="home_pause_game_description">Emulators can keep a silent sound output open, which stops the device from sleeping deeply. Pause it during sleep and restart it on wake.</string>
     <string name="home_helper_not_installed_title">Compatibility helper not installed</string>

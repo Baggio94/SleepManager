@@ -830,6 +830,7 @@ class SleepManagerService : Service() {
     }
 
     private val gamePause by lazy { GamePauseController(this) }
+    private val fullScreenRestore by lazy { FullScreenRestoreController(this) }
     private var behaviorHistory: BehaviorHistoryRecorder? = null
     private var observedHistoryLidClosed: Boolean? = null
 
@@ -1408,6 +1409,7 @@ class SleepManagerService : Service() {
     }
 
     private fun onScreenOff() {
+        fullScreenRestore.onSleep()
         basicSyncWakeRestorer.reset()
         closedLidState.clearSleepRequestPending()
 
@@ -2926,6 +2928,7 @@ class SleepManagerService : Service() {
 
         // The game comes back first, before any other restore work.
         gamePause.resume("Wake")
+        fullScreenRestore.onWake()
 
         // Only a real wake may cancel sleep-side waits or restoration gates.
         // Advanced diagnostics run off the sleep/wake critical path.
@@ -4097,6 +4100,7 @@ class SleepManagerService : Service() {
         }
 
         gamePause.shutdown()
+        fullScreenRestore.shutdown()
         running = false
         serviceDestroyed = true
         handler.removeCallbacksAndMessages(null)

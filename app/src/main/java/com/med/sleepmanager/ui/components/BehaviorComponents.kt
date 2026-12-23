@@ -47,6 +47,7 @@ internal fun BehaviorCard(
     bluetooth: Boolean,
     batterySaver: Boolean,
     pauseGame: Boolean,
+    restoreFullScreen: Boolean,
     syncthing: Boolean,
     tailscale: Boolean,
     jamesDsp: Boolean,
@@ -99,6 +100,7 @@ internal fun BehaviorCard(
     val restoreBluetooth = stringResource(R.string.behavior_restore_bluetooth)
     val restoreBatterySaver = stringResource(R.string.behavior_restore_battery_saver)
     val resumeGame = stringResource(R.string.behavior_resume_game)
+    val clearStatusBar = stringResource(R.string.behavior_restore_full_screen)
     val resumeSyncthing = stringResource(R.string.behavior_resume_syncthing)
     val restoreTailscale = stringResource(R.string.behavior_restore_tailscale)
     val restoreJamesDsp = stringResource(R.string.behavior_restore_jamesdsp)
@@ -163,6 +165,7 @@ internal fun BehaviorCard(
 
     val wakeLines = buildList {
         if (pauseGame) add(resumeGame)
+        if (restoreFullScreen) add(clearStatusBar)
         if (wifi) add(restoreWifi)
         if (bluetooth) add(restoreBluetooth)
         if (batterySaver) add(restoreBatterySaver)

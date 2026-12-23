@@ -9,6 +9,11 @@
 - Games that play sound through AAudio cannot be paused this way yet. Activity says so when it happens.
 - Paused apps are remembered, so a restarted service still restarts their sound. Off by default.
 
+### Odin 3 status bar fix (beta)
+- After wake, the Odin 3 can keep drawing the status bar over a full-screen game although Android reports it as hidden. A new Home option hides it again by showing an invisible window for a fraction of a second.
+- Runs once per wake, only when the app in front is in full screen, and only after the device is unlocked. Buttons held at that moment must be pressed again.
+- Only shown on the Odin 3. Off by default.
+
 ### Activity
 - Everything restored on one wake is shown in a single Wake entry, in order, like Sleep.
 - On wake, Battery Saver is shown as "disabled" instead of "restored".
