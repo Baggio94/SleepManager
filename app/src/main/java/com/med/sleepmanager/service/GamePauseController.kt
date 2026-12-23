@@ -3,6 +3,8 @@ package com.med.sleepmanager.service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import com.med.sleepmanager.data.AppPreferences
@@ -37,6 +39,7 @@ import java.util.concurrent.TimeUnit
 internal class GamePauseController(private val context: Context) {
     private val freezer = GameFreezer(DeviceControlController::executePrivileged)
     private val executor = Executors.newSingleThreadScheduledExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     /** True from sleep until the next real wake. */
     @Volatile
@@ -94,6 +97,7 @@ internal class GamePauseController(private val context: Context) {
             return
         }
         val open = freezer.focusedPackages()
+        Log.i(TAG, "Open apps at sleep: $open")
         if (open.isEmpty()) {
             record("Sleep → game not paused · open app unknown")
             return
@@ -135,9 +139,14 @@ internal class GamePauseController(private val context: Context) {
         homeApps: Set<String>,
         neverPause: Set<String>
     ) {
+        val name = label(packageName)
         val info =
             runCatching { context.packageManager.getApplicationInfo(packageName, 0) }
-                .getOrNull() ?: return
+                .getOrNull()
+        if (info == null) {
+            record("Sleep → $name not paused · app details unavailable")
+            return
+        }
         val traits =
             OpenAppTraits(
                 packageName = packageName,
@@ -145,10 +154,13 @@ internal class GamePauseController(private val context: Context) {
                 isHomeApp = packageName in homeApps,
                 category = info.category
             )
-        if (!GamePauseRules.canPause(traits, neverPause)) return
+        if (!GamePauseRules.canPause(traits, neverPause)) {
+            Log.i(TAG, "Open app is not pausable: $traits")
+            record("Sleep → $name left running")
+            return
+        }
         if (DeviceControlStore.pausedGames(context).any { it.packageName == packageName }) return
 
-        val name = label(packageName)
         val located = freezer.locate(packageName, info.uid)
         if (located == null) {
             record("Sleep → $name not paused · process not found")
@@ -240,7 +252,10 @@ internal class GamePauseController(private val context: Context) {
             packages.getApplicationInfo(packageName, 0).loadLabel(packages).toString()
         }.getOrDefault(packageName)
 
-    private fun record(message: String) = DiagnosticsStateStore.recordEvent(context, message)
+    /** The event stores are only written from the main thread. */
+    private fun record(message: String) {
+        mainHandler.post { DiagnosticsStateStore.recordEvent(context, message) }
+    }
 
     private fun submit(delayMs: Long = 0L, block: () -> Unit) {
         runCatching {

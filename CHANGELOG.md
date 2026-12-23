@@ -10,6 +10,10 @@
 - Paused apps are remembered, so a restarted service still resumes them. Activity shows what was paused, resumed or closed by Android during sleep.
 - Off by default. A paused game can still be closed by Android, so save before sleeping.
 
+### Activity
+- Everything restored on one wake is shown in a single Wake entry, in order, like Sleep.
+- On wake, Battery Saver is shown as "disabled" instead of "restored".
+
 ### Compatibility
 - Main app: **0.10.0 / versionCode 574**.
 

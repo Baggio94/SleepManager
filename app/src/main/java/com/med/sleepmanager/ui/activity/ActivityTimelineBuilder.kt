@@ -32,6 +32,9 @@ internal data class ActivityTimelineGroup(
 internal object ActivityTimelineBuilder {
     private const val GROUP_GAP_MS = 5L * 60L * 1000L
 
+    /** Shown only when a sleep or wake changed nothing else. */
+    private const val NO_CHANGES = "No changes needed"
+
     fun build(
         events: List<EventHistoryStore.Event>
     ): List<ActivityTimelineGroup> {
@@ -88,7 +91,12 @@ internal object ActivityTimelineBuilder {
                     kind = it.kind,
                     startedAt = it.startedAt,
                     endedAt = it.endedAt,
-                    steps = it.steps.toList()
+                    steps =
+                        if (it.steps.size > 1) {
+                            it.steps.filterNot { step -> step.text == NO_CHANGES }
+                        } else {
+                            it.steps.toList()
+                        }
                 )
             }
             .asReversed()
@@ -96,13 +104,15 @@ internal object ActivityTimelineBuilder {
 
     private fun kindFor(message: String): ActivityTimelineKind =
         when {
-            message.startsWith("Sleep →") ||
+            message == "Sleep" ||
+                message.startsWith("Sleep →") ||
                 message.startsWith("Sleep skipped →") ||
                 message.startsWith("Pre-sleep sync →") ||
                 message.startsWith("Sleep power ") ->
                 ActivityTimelineKind.SLEEP
 
-            message.startsWith("Wake →") ||
+            message == "Wake" ||
+                message.startsWith("Wake →") ||
                 message.startsWith("Wake sync →") ->
                 ActivityTimelineKind.WAKE
 
@@ -132,6 +142,9 @@ internal object ActivityTimelineBuilder {
 
             message.startsWith("SleepManager enabled • Quick Settings") ->
                 return listOf("SleepManager enabled from Quick Settings")
+
+            message == "Sleep" || message == "Wake" ->
+                return listOf(NO_CHANGES)
 
             message == "SleepManager enabled" ->
                 return listOf("SleepManager enabled")
@@ -491,7 +504,9 @@ internal object ActivityTimelineBuilder {
             action == "external power" -> ""
             action == "Battery Saver enable failed" ->
                 "Battery Saver could not be enabled"
-            action == "Battery Saver restored" -> "Battery Saver restored"
+            // SleepManager only owns Battery Saver when it was off before.
+            action == "Battery Saver restored" -> "Battery Saver disabled"
+            action.startsWith("Battery Saver dark theme") -> ""
             action == "Battery Saver restore failed" ->
                 "Battery Saver could not be restored"
 
@@ -511,6 +526,10 @@ internal object ActivityTimelineBuilder {
 
             action == "JamesDSP restored" -> "JamesDSP restored"
             action.startsWith("BasicSync restored") -> "BasicSync restored"
+
+            action == "audio released" -> ""
+            action == "audio still active" ->
+                "Audio is still keeping the device awake"
 
             action == "previous state unknown" -> ""
             action == "radio=PServer" -> ""
