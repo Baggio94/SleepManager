@@ -3572,6 +3572,9 @@ class SleepManagerService : Service() {
                     Log.i(TAG, "Dock mode -> external display active ($reason)")
                 }
             }
+            // The screen may turn on just before the dock is reported; that
+            // wake was treated as a closed-lid false one.
+            if (isRealWakeNow()) gamePause.resume("Dock connected")
             return
         }
 
