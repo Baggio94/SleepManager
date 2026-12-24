@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 — Unreleased
+## 1.0.0 — Unreleased
 
 ### Pause game sound during sleep (beta)
 - New Home option for handhelds with direct system control: the sound of the open game or emulator is paused three seconds after sleep actions start and restarted first on wake.
@@ -18,12 +18,17 @@
 - Runs once per wake, only when the app in front is in full screen, and only after the device is unlocked. Buttons held at that moment must be pressed again.
 - Only shown on the Odin 3. Off by default.
 
+### Recent apps
+- SleepManager now appears in recent apps like any other app and reopens where you left it.
+- **About → Hide from recent apps** brings the previous behavior back for handhelds that stop SleepManager when it is swiped away.
+
 ### Activity
+- Copied logs list the firmware settings that can affect sleep or close background apps.
 - Everything restored on one wake is shown in a single Wake entry, in order, like Sleep.
 - On wake, Battery Saver is shown as "disabled" instead of "restored".
 
 ### Compatibility
-- Main app: **0.10.0 / versionCode 574**.
+- Main app: **1.0.0-beta1 / versionCode 575**.
 
 ## 0.9.1 — 2026-12-23
 

@@ -3940,7 +3940,9 @@ class SleepManagerService : Service() {
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            // The app can already be open in recent apps; never stack a second copy.
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
@@ -3968,6 +3970,19 @@ class SleepManagerService : Service() {
                 .also(manager::getMemoryInfo)
                 .lowMemory
         }.getOrDefault(false)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // Only the screen was closed. If the firmware also stops the service,
+        // the next line in Activity is a restart, which makes it easy to spot.
+        // The app also removes its own screen when it is hidden from recents.
+        if (!AppPreferences.hideFromRecents(this)) {
+            DiagnosticsStateStore.recordEvent(
+                this,
+                "Removed from recent apps • still running"
+            )
+        }
     }
 
     override fun onTrimMemory(level: Int) {

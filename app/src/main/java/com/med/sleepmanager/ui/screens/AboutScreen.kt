@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.BuildConfig
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.UpdateStateStore
+import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.device.BackgroundReliability
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.ui.components.SectionTitle
@@ -68,6 +69,7 @@ internal fun AboutPage(
     onOpenExternalUrl: (String) -> Unit,
     onOpenAppInfo: () -> Unit,
     onOpenBatteryOptimization: () -> Unit,
+    onHideFromRecentsChange: (Boolean) -> Unit,
     onOpenUnusedAppRestrictions: () -> Unit,
     onInstallVerifiedUpdate: (String) -> Unit,
     installerReturnToken: Int,
@@ -86,6 +88,7 @@ internal fun AboutPage(
             .versionName
     }.getOrNull()
     val updateScope = rememberCoroutineScope()
+    var hideFromRecents by remember { mutableStateOf(AppPreferences.hideFromRecents(context)) }
     var updateCheckRunning by remember { mutableStateOf(false) }
     var mainDownloadRunning by remember { mutableStateOf(false) }
     var helperDownloadRunning by remember { mutableStateOf(false) }
@@ -670,6 +673,20 @@ internal fun AboutPage(
                             BackgroundReliability.Status.UNAVAILABLE,
                 textAction = true,
                 onClick = onOpenUnusedAppRestrictions
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+            AdvancedToggleRow(
+                title = stringResource(R.string.about_hide_from_recents),
+                subtitle = stringResource(R.string.about_hide_from_recents_description),
+                checked = hideFromRecents,
+                onCheckedChange = { hidden ->
+                    hideFromRecents = hidden
+                    onHideFromRecentsChange(hidden)
+                }
             )
         }
 

@@ -201,6 +201,8 @@
     <string name="about_disabled_device_admin_exemption">✓ Disabled • Device administrator exemption</string>
     <string name="about_not_available_device">— Not available on this device</string>
 
+    <string name="about_hide_from_recents">Hide from recent apps</string>
+    <string name="about_hide_from_recents_description">Only needed if your handheld stops SleepManager when you swipe it away.</string>
     <string name="about_support_project">Support &amp; project</string>
     <string name="about_support_project_description">Useful links for troubleshooting and development.</string>
     <string name="about_source_code">Source code</string>

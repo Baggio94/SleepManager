@@ -458,6 +458,10 @@ object DiagnosticsBuilder {
             appendLine("- Radio backend: $radioBackend")
             appendLine("- Battery Saver control: ${deviceCapabilities.batterySaverControl}")
             appendLine("- Charging Separation control: ${deviceCapabilities.chargingSeparationControl}")
+            appendLine("- Hidden from recent apps: ${AppPreferences.hideFromRecents(context)}")
+            appendLine()
+            appendLine("Firmware settings that can affect sleep")
+            FirmwareSettingsReport.read(context).forEach { appendLine("- $it") }
             appendLine()
             appendLine("Selected actions")
             appendLine("- Wi-Fi: ${AppPreferences.manageWifi(context)}")

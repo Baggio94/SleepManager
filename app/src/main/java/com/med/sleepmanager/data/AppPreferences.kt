@@ -10,6 +10,7 @@ object AppPreferences {
     private const val KEY_BLUETOOTH = "bluetooth"
     private const val KEY_BATTERY_SAVER_ACTION = "battery_saver_action"
     private const val KEY_PAUSE_GAME = "pause_game_during_sleep"
+    private const val KEY_HIDE_FROM_RECENTS = "hide_from_recents"
     private const val KEY_RESTORE_FULL_SCREEN = "restore_full_screen_on_wake"
     private const val KEY_CHARGING_SEPARATION_LID = "charging_separation_lid"
     private const val KEY_SYNCTHING = "syncthing"
@@ -82,6 +83,13 @@ object AppPreferences {
 
     fun setRestoreFullScreenOnWake(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_RESTORE_FULL_SCREEN, value).apply()
+
+    /** For handhelds that stop SleepManager when it is swiped away. */
+    fun hideFromRecents(context: Context) =
+        prefs(context).getBoolean(KEY_HIDE_FROM_RECENTS, false)
+
+    fun setHideFromRecents(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_HIDE_FROM_RECENTS, value).apply()
 
     fun manageChargingSeparationWithLid(context: Context) =
         prefs(context).getBoolean(KEY_CHARGING_SEPARATION_LID, false)

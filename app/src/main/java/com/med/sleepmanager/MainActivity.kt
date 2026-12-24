@@ -1,6 +1,7 @@
 package com.med.sleepmanager
 
 import android.app.admin.DevicePolicyManager
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
@@ -748,6 +749,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyRecentsVisibility()
         openUpdatesOnLaunch =
             intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true
         UpdateCheckScheduler.sync(this)
@@ -956,7 +958,7 @@ class MainActivity : ComponentActivity() {
                         finishSetup()
                     },
                     onFinishAppRequested = {
-                        finishAndRemoveTask()
+                        leaveApp()
                     },
                     onClosedLidProtectionChangeRequested = { enabled ->
                         setClosedLidProtectionEnabled(enabled)
@@ -982,6 +984,10 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenBatteryOptimizationRequested = {
                         openBatteryOptimizationSettings()
+                    },
+                    onHideFromRecentsChange = { hidden ->
+                        AppPreferences.setHideFromRecents(this@MainActivity, hidden)
+                        applyRecentsVisibility()
                     },
                     onOpenHelperBatteryOptimizationRequested = {
                         openHelperBatteryOptimizationSettings()
@@ -1265,11 +1271,30 @@ class MainActivity : ComponentActivity() {
         }
 
         // SleepManager's foreground service is independent from the Activity.
-        // When the user genuinely leaves via Home / gesture navigation, remove
-        // only the UI task. The automation service keeps running in background.
-        if (AppPreferences.isEnabled(this)) {
+        // When the user genuinely leaves via Home / gesture navigation while
+        // the app is hidden from recent apps, remove only the UI task. The
+        // automation service keeps running in background.
+        if (AppPreferences.isEnabled(this) && AppPreferences.hideFromRecents(this)) {
             finishAndRemoveTask()
         }
+    }
+
+    private fun leaveApp() {
+        if (AppPreferences.hideFromRecents(this)) {
+            finishAndRemoveTask()
+        } else {
+            moveTaskToBack(true)
+        }
+    }
+
+    private fun applyRecentsVisibility() {
+        val hidden = AppPreferences.hideFromRecents(this)
+        runCatching {
+            getSystemService(ActivityManager::class.java)
+                ?.appTasks
+                ?.firstOrNull { it.taskInfo?.id == taskId }
+                ?.setExcludeFromRecents(hidden)
+        }.onFailure { Log.w("SleepManager", "Recent apps visibility unchanged", it) }
     }
 
     private fun closedLidAdminComponent(): ComponentName =
@@ -1387,7 +1412,7 @@ class MainActivity : ComponentActivity() {
 
         AppPreferences.setSetupComplete(this, true)
         DiagnosticsStateStore.recordEvent(this, "Setup finished • background automation active")
-        finishAndRemoveTask()
+        leaveApp()
     }
 
     internal fun setManagerEnabled(enabled: Boolean) {
