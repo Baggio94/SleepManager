@@ -17,7 +17,7 @@
 On devices with direct system control:
 - **Pause game sound** pauses the sound of the open game during sleep and restarts it first on wake. Many emulators keep a silent sound output open, which stops the device from sleeping deeply. The game itself keeps running. Games that play sound through AAudio cannot be paused this way.
 - **Close apps during sleep** closes the apps you choose each time the device sleeps. None is chosen by default.
-- **Protect the open game** keeps the open game off the firmware's "Clean process when standby" list during sleep, when that cleaner is on.
+- **Protect the open game** stops the firmware's "Clean process when standby" from closing the open game during sleep, when that cleaner is on.
 - After wake, Home says whether the open game stayed open, or was closed and why.
 - **Fix status bar on wake** (Odin 3) hides the status bar the system can leave over full-screen games.
 
