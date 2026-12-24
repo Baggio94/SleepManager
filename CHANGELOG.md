@@ -2,30 +2,37 @@
 
 ## 1.0.0 — Unreleased
 
-### Pause game sound during sleep (beta)
-- New Home option for handhelds with direct system control: the sound of the open game or emulator is paused three seconds after sleep actions start and restarted first on wake.
-- Many emulators keep a silent audio output open while paused, which stops the device from reaching deep sleep. Pausing it releases the device. The game itself keeps running and is never frozen or closed.
-- Launchers, system apps, music, video and navigation apps, and apps SleepManager already controls are left alone.
-- Games that play sound through AAudio cannot be paused this way yet. Activity says so when it happens.
-- Paused apps are remembered, so a restarted service still restarts their sound. Off by default.
+### New interface
+- **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Running game, Save sync, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown.
+- **First launch** offers a recommended setup for the device in one press.
+- **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
+- Pages adapt to wide, 4:3, square and vertical screens.
+- Existing settings are kept.
+
+### Controller support
+- Every action works with a controller as well as with a finger: D-pad to move, A to select, B to go back, L1 and R1 to change page. A clear frame shows what is selected, and button hints appear only while a controller is used.
+- Battery history can be explored with A, left and right. Times and delays use − and + instead of a clock dial.
+
+### Games and emulators during sleep
+On devices with direct system control:
+- **Pause game sound** pauses the sound of the open game during sleep and restarts it first on wake. Many emulators keep a silent sound output open, which stops the device from sleeping deeply. The game itself keeps running. Games that play sound through AAudio cannot be paused this way.
+- **Close apps during sleep** closes the apps you choose each time the device sleeps. None is chosen by default.
+- **Protect the open game** keeps the open game off the firmware's "Clean process when standby" list during sleep, when that cleaner is on.
+- After wake, Home says whether the open game stayed open, or was closed and why.
+- **Fix status bar on wake** (Odin 3) hides the status bar the system can leave over full-screen games.
 
 ### Sleep report
-- After a sleep of at least 10 minutes, Activity shows how much of it was deep sleep and how much battery was used.
-- When the device slept badly on a handheld with direct system control, Activity and Stats name the app or sound that kept it awake. Nothing runs during sleep for this.
-
-### Odin 3 status bar fix (beta)
-- After wake, the Odin 3 can keep drawing the status bar over a full-screen game although Android reports it as hidden. A new Home option hides it again by showing an invisible window for a fraction of a second.
-- Runs once per wake, only when the app in front is in full screen, and only after the device is unlocked. Buttons held at that moment must be pressed again.
-- Only shown on the Odin 3. Off by default.
+- After a sleep of at least 10 minutes, Home and Activity show how much of it was deep sleep and how much battery was used.
+- When an app kept the device awake, SleepManager names it on Home and in a notification, and offers to pause its sound or close it during sleep. It never closes anything without being asked.
 
 ### Recent apps
 - SleepManager now appears in recent apps like any other app and reopens where you left it.
-- **About → Hide from recent apps** brings the previous behavior back for handhelds that stop SleepManager when it is swiped away.
+- **About → Hide from recent apps** brings the previous behavior back for devices that stop SleepManager when it is swiped away.
 
-### Activity
+### Other changes
+- SleepManager can be turned on before the Helper is installed; Device check shows what Wi-Fi and Bluetooth still need.
+- Everything restored on one wake is shown in a single Wake entry in Activity, in order, like Sleep.
 - Copied logs list the firmware settings that can affect sleep or close background apps.
-- Everything restored on one wake is shown in a single Wake entry, in order, like Sleep.
-- On wake, Battery Saver is shown as "disabled" instead of "restored".
 
 ### Compatibility
 - Main app: **1.0.0-beta2 / versionCode 576**.

@@ -20,7 +20,6 @@ import com.med.sleepmanager.integration.ManagedApps
 import com.med.sleepmanager.rules.AppExitRules
 import com.med.sleepmanager.rules.GamePauseRules
 import com.med.sleepmanager.rules.OpenAppTraits
-import com.med.sleepmanager.rules.SleepReportRules
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -93,7 +92,7 @@ internal class GamePauseController(private val context: Context) {
         submit {
             val open = DeviceControlStore.openAppAtSleep(context) ?: return@submit
             DeviceControlStore.setOpenAppAtSleep(context, null)
-            if (session == null || session.durationMs < SleepReportRules.MIN_REPORT_MS) return@submit
+            if (session == null) return@submit
             val process = DeviceControlController.executePrivileged("pidof -s ${open.packageName}")
             if (process.isFailure) return@submit
             val name = label(open.packageName)
@@ -153,7 +152,11 @@ internal class GamePauseController(private val context: Context) {
             }
         rememberOpenApp(games.firstOrNull())
         guard(games)
-        if (AppPreferences.pauseGameDuringSleep(context)) pauseAudio(open, homeApps, managed)
+        // Closing the app in front leaves nothing open, which is not a problem.
+        val nothingLeft = open.isEmpty() && chosen.isNotEmpty()
+        if (AppPreferences.pauseGameDuringSleep(context) && !nothingLeft) {
+            pauseAudio(open, homeApps, managed)
+        }
     }
 
     /** Force-stopping an app that is not running does nothing, so only running ones are reported. */
@@ -280,8 +283,9 @@ internal class GamePauseController(private val context: Context) {
                     record("$reason → $name audio resumed")
                 }
                 GameResumeResult.CLOSED_DURING_SLEEP -> {
+                    // reportOpenApp() tells the user, with the reason.
                     DeviceControlStore.removePausedGame(context, game)
-                    record("$reason → $name was closed by Android during sleep")
+                    Log.i(TAG, "$reason: ${game.packageName} was closed during sleep")
                 }
                 GameResumeResult.FAILED -> {
                     Log.w(TAG, "Game resume failed attempt=$attempt: $game")
