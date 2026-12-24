@@ -527,6 +527,11 @@ internal object ActivityTimelineBuilder {
             action == "JamesDSP restored" -> "JamesDSP restored"
             action.startsWith("BasicSync restored") -> "BasicSync restored"
 
+            action.startsWith("deep sleep ") ||
+                action.startsWith("kept awake by ") ||
+                action == "charging can prevent deep sleep" ->
+                action.replaceFirstChar(Char::uppercase)
+
             action == "full screen restored" -> "Full screen restored"
             action == "full screen could not be restored" ->
                 "Full screen could not be restored"

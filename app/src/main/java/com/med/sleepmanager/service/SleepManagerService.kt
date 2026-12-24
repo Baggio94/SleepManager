@@ -830,6 +830,7 @@ class SleepManagerService : Service() {
     }
 
     private val gamePause by lazy { GamePauseController(this) }
+    private val sleepReport by lazy { SleepReportController(this) }
     private val fullScreenRestore by lazy { FullScreenRestoreController(this) }
     private var behaviorHistory: BehaviorHistoryRecorder? = null
     private var observedHistoryLidClosed: Boolean? = null
@@ -2967,6 +2968,7 @@ class SleepManagerService : Service() {
             sleepSession = finishedSleepSession,
             restorationPending = SleepCycleStore.isActive(this)
         )
+        sleepReport.report(finishedSleepSession)
 
         if (wakeDecision.cancelSleepDelay) {
             cancelSleepDelay()
@@ -4101,6 +4103,7 @@ class SleepManagerService : Service() {
 
         gamePause.shutdown()
         fullScreenRestore.shutdown()
+        sleepReport.shutdown()
         running = false
         serviceDestroyed = true
         handler.removeCallbacksAndMessages(null)

@@ -216,6 +216,12 @@ internal fun BatteryStatsPage(
                         )
                     )
                 )
+                last.keptAwakeBy?.let {
+                    Text(
+                        stringResource(R.string.stats_kept_awake_by, it),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         }
 

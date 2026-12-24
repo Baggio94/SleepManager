@@ -1,0 +1,91 @@
+package com.med.sleepmanager.service
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.data.DiagnosticsStateStore
+import com.med.sleepmanager.device.DeviceControlController
+import com.med.sleepmanager.rules.HeldWakeLock
+import com.med.sleepmanager.rules.SleepReportRules
+import java.util.concurrent.Executors
+
+/**
+ * Says after wake how well the device slept, and what kept it awake.
+ *
+ * Costs nothing during sleep: Android still lists the responsible wake lock
+ * at wake, with the time it has been held.
+ */
+internal class SleepReportController(private val context: Context) {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    fun report(session: BatterySleepStore.SleepSession?) {
+        val deepSleep = session?.deepSleepPercent ?: return
+        if (!SleepReportRules.shouldReport(session.durationMs, deepSleep)) return
+        record(
+            SleepReportRules.summary(
+                durationMs = session.durationMs,
+                deepSleepPercent = deepSleep,
+                drainPercent = session.drainPercent.takeUnless { session.chargedDuringSleep }
+            )
+        )
+        if (!SleepReportRules.sleptBadly(deepSleep)) return
+        runCatching { executor.execute { runCatching { explain(session) } } }
+    }
+
+    fun shutdown() {
+        executor.shutdown()
+    }
+
+    private fun explain(session: BatterySleepStore.SleepSession) {
+        val awakeMs = session.durationMs - (session.deepSleepMs ?: 0L)
+        val locks =
+            if (DeviceControlController.supportsDirectRadioControl()) {
+                SleepReportRules.heldLocks(
+                    DeviceControlController.executePrivileged(HELD_LOCKS_COMMAND).getOrNull()
+                )
+            } else {
+                emptyList()
+            }
+        val blocker = SleepReportRules.mainBlocker(locks, awakeMs, Process.myUid())
+        Log.i(TAG, "Sleep report: awakeMs=$awakeMs blocker=$blocker locks=$locks")
+        if (blocker == null) {
+            if (session.chargedDuringSleep) mainHandler.post { record("charging can prevent deep sleep") }
+            return
+        }
+        val name = name(blocker)
+        mainHandler.post {
+            BatterySleepStore.setKeptAwakeBy(context, session.startedAt, name)
+            record("kept awake by $name")
+        }
+    }
+
+    private fun name(lock: HeldWakeLock): String {
+        val packages = context.packageManager
+        val app =
+            packages.getPackagesForUid(lock.uid)?.firstOrNull()?.let { packageName ->
+                runCatching {
+                    packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0))
+                }.getOrNull()?.toString()
+            }
+        return when {
+            app != null && lock.isAudio -> "$app sound"
+            app != null -> app
+            lock.isAudio -> "an app playing sound"
+            else -> lock.tag
+        }
+    }
+
+    private fun record(message: String) {
+        DiagnosticsStateStore.recordEvent(context, "Wake → $message")
+    }
+
+    private companion object {
+        const val TAG = "SleepManager"
+        const val HELD_LOCKS_COMMAND =
+            "dumpsys power | grep 'PARTIAL_WAKE_LOCK.*ACQ=' | tr '\\n' ';'"
+    }
+}

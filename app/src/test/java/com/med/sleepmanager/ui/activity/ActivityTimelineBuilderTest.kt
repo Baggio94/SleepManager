@@ -63,6 +63,7 @@ class ActivityTimelineBuilderTest {
                     EventHistoryStore.Event(120L, "Sleep → Eden audio paused"),
                     EventHistoryStore.Event(200L, "Wake → Eden audio resumed"),
                     EventHistoryStore.Event(205L, "Wake → full screen restored"),
+                    EventHistoryStore.Event(206L, "Wake → deep sleep 99% of 13h 25m, 1% battery used"),
                     EventHistoryStore.Event(210L, "Wake → Battery Saver restored"),
                     EventHistoryStore.Event(220L, "Wake"),
                     EventHistoryStore.Event(230L, "Wake → PServer radios restored")
@@ -74,7 +75,7 @@ class ActivityTimelineBuilderTest {
             groups.map { it.kind }
         )
         assertEquals(
-            listOf("Eden audio resumed", "Full screen restored", "Battery Saver disabled", "Wi-Fi and Bluetooth restored"),
+            listOf("Eden audio resumed", "Full screen restored", "Deep sleep 99% of 13h 25m, 1% battery used", "Battery Saver disabled", "Wi-Fi and Bluetooth restored"),
             groups[0].steps.map { it.text }
         )
         assertEquals(

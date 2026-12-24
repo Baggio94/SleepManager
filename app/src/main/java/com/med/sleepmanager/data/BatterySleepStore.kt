@@ -96,7 +96,9 @@ object BatterySleepStore {
         val preciseBatteryChangePercent: Double? = null,
         val falseWakeCount: Int = 0,
         val startChargeUah: Long? = null,
-        val endChargeUah: Long? = null
+        val endChargeUah: Long? = null,
+        /** What prevented deep sleep, when it is known. */
+        val keptAwakeBy: String? = null
     ) {
         val drainPerHour: Double?
             get() {
@@ -505,11 +507,24 @@ object BatterySleepStore {
             .commit()
     }
 
-    private fun appendSession(context: Context, session: SleepSession) {
+    /** Adds the cause found after wake to a session that is already stored. */
+    fun setKeptAwakeBy(context: Context, startedAt: Long, name: String) {
+        saveHistory(
+            context,
+            readHistory(context).map {
+                if (it.startedAt == startedAt) it.copy(keptAwakeBy = name) else it
+            }
+        )
+    }
+
+    private fun appendSession(context: Context, session: SleepSession) =
+        saveHistory(context, readHistory(context) + session)
+
+    private fun saveHistory(context: Context, history: List<SleepSession>) {
         val now = System.currentTimeMillis()
         val cutoff = now - HISTORY_DAYS * 24L * 60L * 60L * 1000L
         val sessions =
-            (readHistory(context) + session)
+            history
                 .filter { it.endedAt >= cutoff }
                 .sortedByDescending { it.endedAt }
                 .take(MAX_HISTORY)
@@ -540,6 +555,7 @@ object BatterySleepStore {
                         item.endChargeUah?.let {
                             put("endChargeUah", it)
                         }
+                        item.keptAwakeBy?.let { put("keptAwakeBy", it) }
                         put("falseWakeCount", item.falseWakeCount.coerceAtLeast(0))
                     }
             )
@@ -615,7 +631,9 @@ object BatterySleepStore {
                                         .takeIf { it >= 0L }
                                 } else {
                                     null
-                                }
+                                },
+                            keptAwakeBy =
+                                item.optString("keptAwakeBy").ifEmpty { null }
                         )
                     )
                 }

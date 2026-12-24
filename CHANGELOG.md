@@ -9,6 +9,10 @@
 - Games that play sound through AAudio cannot be paused this way yet. Activity says so when it happens.
 - Paused apps are remembered, so a restarted service still restarts their sound. Off by default.
 
+### Sleep report
+- After a sleep of at least 10 minutes, Activity shows how much of it was deep sleep and how much battery was used.
+- When the device slept badly on a handheld with direct system control, Activity and Stats name the app or sound that kept it awake. Nothing runs during sleep for this.
+
 ### Odin 3 status bar fix (beta)
 - After wake, the Odin 3 can keep drawing the status bar over a full-screen game although Android reports it as hidden. A new Home option hides it again by showing an invisible window for a fraction of a second.
 - Runs once per wake, only when the app in front is in full screen, and only after the device is unlocked. Buttons held at that moment must be pressed again.

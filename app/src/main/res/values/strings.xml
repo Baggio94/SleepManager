@@ -237,6 +237,7 @@
     <string name="stats_battery_change">Battery change</string>
     <string name="stats_battery_used">Battery used</string>
     <string name="stats_charge_used">Charge used</string>
+    <string name="stats_kept_awake_by">Kept awake by %1$s.</string>
     <string name="stats_measurement">Measurement</string>
     <string name="stats_eligible_session_singular">%1$d eligible sleep session.</string>
     <string name="stats_eligible_session_plural">%1$d eligible sleep sessions.</string>
