@@ -1,12 +1,7 @@
 package com.med.sleepmanager.ui.components
 
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 
 @Composable
@@ -34,8 +29,6 @@ internal fun ClamshellOptionsCard(
             onCheckedChange = onClosedLidProtectionChange
         )
 
-        ClamshellDivider()
-
         SettingRow(
             icon = R.drawable.ic_lid_lock,
             title = stringResource(R.string.clamshell_sleep_on_display_disconnect),
@@ -48,7 +41,6 @@ internal fun ClamshellOptionsCard(
         )
 
         if (powerButtonSleepSupported) {
-            ClamshellDivider()
 
             SettingRow(
                 icon = R.drawable.ic_lid_lock,
@@ -63,7 +55,6 @@ internal fun ClamshellOptionsCard(
         }
 
         if (chargingSeparationSupported) {
-            ClamshellDivider()
 
             SettingRow(
                 icon = R.drawable.ic_battery,
@@ -79,12 +70,4 @@ internal fun ClamshellOptionsCard(
             )
         }
     }
-}
-
-@Composable
-private fun ClamshellDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 56.dp),
-        color = MaterialTheme.colorScheme.outlineVariant
-    )
 }

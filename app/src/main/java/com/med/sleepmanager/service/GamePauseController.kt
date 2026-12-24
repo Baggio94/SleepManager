@@ -8,27 +8,26 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import com.med.sleepmanager.data.AppPreferences
+import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
+import com.med.sleepmanager.device.BackgroundCleaning
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.DeviceControlStore
 import com.med.sleepmanager.device.GameAudio
 import com.med.sleepmanager.device.GameResumeResult
 import com.med.sleepmanager.device.PausedGame
-import com.med.sleepmanager.integration.BasicSyncController
-import com.med.sleepmanager.integration.HelperController
-import com.med.sleepmanager.integration.JamesDspController
-import com.med.sleepmanager.integration.KeyMapperController
-import com.med.sleepmanager.integration.RaOfflineProxyController
-import com.med.sleepmanager.integration.SyncthingController
-import com.med.sleepmanager.integration.TailscaleController
+import com.med.sleepmanager.integration.ManagedApps
+import com.med.sleepmanager.rules.AppExitRules
 import com.med.sleepmanager.rules.GamePauseRules
 import com.med.sleepmanager.rules.OpenAppTraits
+import com.med.sleepmanager.rules.SleepReportRules
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Pauses the audio of the open game or emulator during sleep and restarts it
- * on wake.
+ * Looks after the apps that are open when the device sleeps: closes the ones
+ * the user chose, shields the others from the firmware's cleaner, and pauses
+ * the audio of the open game or emulator until wake.
  *
  * Many emulators keep a silent audio output open while paused. Android then
  * holds a wake lock for it, and the device never reaches deep sleep.
@@ -48,7 +47,13 @@ internal class GamePauseController(private val context: Context) {
     private var sleeping = false
 
     fun pauseForSleep() {
-        if (!AppPreferences.pauseGameDuringSleep(context)) return
+        // Without system access only the audio option has something to report.
+        if (
+            !DeviceControlController.supportsDirectRadioControl() &&
+            !AppPreferences.pauseGameDuringSleep(context)
+        ) {
+            return
+        }
         sleeping = true
 
         val wakeLock =
@@ -62,12 +67,12 @@ internal class GamePauseController(private val context: Context) {
         // Gives the game time to handle the screen turning off, for example
         // to pause itself and write its save file.
         submit(PAUSE_DELAY_MS) {
-            if (sleeping) pauseOpenApps()
+            if (sleeping) prepareOpenApps()
             // Android closes an idle audio output after about three seconds,
             // so checking right after the pause would always report it as open.
             submit(AUDIO_CHECK_DELAY_MS) {
                 try {
-                    if (sleeping) reportActiveAudio()
+                    if (sleeping && AppPreferences.pauseGameDuringSleep(context)) reportActiveAudio()
                 } finally {
                     runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
                 }
@@ -77,7 +82,44 @@ internal class GamePauseController(private val context: Context) {
 
     fun resume(reason: String) {
         sleeping = false
-        submit { resumeAll(reason, attempt = 1) }
+        submit {
+            resumeAll(reason, attempt = 1)
+            stopGuarding()
+        }
+    }
+
+    /** Says whether the game that was open is still there. Runs after [resume]. */
+    fun reportOpenApp(session: BatterySleepStore.SleepSession?) {
+        submit {
+            val open = DeviceControlStore.openAppAtSleep(context) ?: return@submit
+            DeviceControlStore.setOpenAppAtSleep(context, null)
+            if (session == null || session.durationMs < SleepReportRules.MIN_REPORT_MS) return@submit
+            val process = DeviceControlController.executePrivileged("pidof -s ${open.packageName}")
+            if (process.isFailure) return@submit
+            val name = label(open.packageName)
+            val closedBecause =
+                if (process.getOrNull()?.trim()?.toIntOrNull() != null) {
+                    null
+                } else {
+                    AppExitRules.describe(
+                        AppExitRules.cause(
+                            DeviceControlController
+                                .executePrivileged(AppExitRules.command(open.packageName))
+                                .getOrNull(),
+                            open.sleepStartedAt
+                        )
+                    )
+                }
+            mainHandler.post {
+                BatterySleepStore.setOpenApp(context, session.startedAt, name, closedBecause)
+                if (closedBecause != null) {
+                    DiagnosticsStateStore.recordEvent(
+                        context,
+                        "Wake → $name was closed during sleep: $closedBecause"
+                    )
+                }
+            }
+        }
     }
 
     /** Called when the service starts, possibly after it was killed during sleep. */
@@ -94,19 +136,85 @@ internal class GamePauseController(private val context: Context) {
         executor.shutdown()
     }
 
-    private fun pauseOpenApps() {
+    private fun prepareOpenApps() {
         if (!DeviceControlController.supportsDirectRadioControl()) {
             record("Sleep → game not paused · system access unavailable")
             return
         }
-        val open = audio.focusedPackages()
+        val managed = managedApps()
+        val chosen = AppPreferences.closeAppsDuringSleep(context) - managed
+        closeApps(chosen)
+        val open = audio.focusedPackages() - chosen
         Log.i(TAG, "Open apps at sleep: $open")
+        val homeApps = homeApps()
+        val games =
+            open.filter { packageName ->
+                traits(packageName, homeApps)?.let { GamePauseRules.canPause(it, managed) } == true
+            }
+        rememberOpenApp(games.firstOrNull())
+        guard(games)
+        if (AppPreferences.pauseGameDuringSleep(context)) pauseAudio(open, homeApps, managed)
+    }
+
+    /** Force-stopping an app that is not running does nothing, so only running ones are reported. */
+    private fun closeApps(packages: Set<String>) {
+        packages.filter(GamePauseRules::isSafePackageName).forEach { packageName ->
+            val running =
+                DeviceControlController.executePrivileged("pidof -s $packageName")
+                    .getOrNull()?.trim()?.toIntOrNull() != null
+            if (!running || !sleeping) return@forEach
+            val closed =
+                DeviceControlController.executePrivileged("am force-stop $packageName").isSuccess
+            record(
+                if (closed) {
+                    "Sleep → ${label(packageName)} closed"
+                } else {
+                    "Sleep → ${label(packageName)} could not be closed"
+                }
+            )
+        }
+    }
+
+    private fun rememberOpenApp(packageName: String?) {
+        // A second pass in the same sleep must keep the first start time.
+        if (DeviceControlStore.openAppAtSleep(context)?.packageName == packageName) return
+        DeviceControlStore.setOpenAppAtSleep(
+            context,
+            packageName?.let { DeviceControlStore.OpenApp(it, System.currentTimeMillis()) }
+        )
+    }
+
+    /** Keeps the firmware's standby cleaner away from the open game until wake. */
+    private fun guard(packages: List<String>) {
+        if (packages.isEmpty() || !AppPreferences.protectOpenAppFromCleaning(context)) return
+        val cleaning = BackgroundCleaning.state(context) ?: return
+        if (!cleaning.enabled || cleaning.closesOpenApp) return
+        val added = BackgroundCleaning.ignore(packages)
+        when {
+            added == null -> record("Sleep → background cleaning list could not be changed")
+            added.isNotEmpty() -> {
+                DeviceControlStore.setGuardedApps(
+                    context,
+                    DeviceControlStore.guardedApps(context) + added
+                )
+                record("Sleep → ${added.joinToString(", ", transform = ::label)} protected from background cleaning")
+            }
+        }
+    }
+
+    private fun stopGuarding() {
+        val guarded = DeviceControlStore.guardedApps(context)
+        if (guarded.isEmpty() || sleeping) return
+        if (BackgroundCleaning.stopIgnoring(guarded)) {
+            DeviceControlStore.setGuardedApps(context, emptySet())
+        }
+    }
+
+    private fun pauseAudio(open: List<String>, homeApps: Set<String>, neverPause: Set<String>) {
         if (open.isEmpty()) {
             record("Sleep → game not paused · open app unknown")
             return
         }
-        val homeApps = homeApps()
-        val neverPause = managedApps()
         open.forEach { packageName ->
             if (sleeping) pause(packageName, homeApps, neverPause)
         }
@@ -119,20 +227,12 @@ internal class GamePauseController(private val context: Context) {
         neverPause: Set<String>
     ) {
         val name = label(packageName)
-        val info =
-            runCatching { context.packageManager.getApplicationInfo(packageName, 0) }
-                .getOrNull()
-        if (info == null) {
+        val info = appInfo(packageName)
+        val traits = traits(packageName, homeApps)
+        if (info == null || traits == null) {
             record("Sleep → $name not paused · app details unavailable")
             return
         }
-        val traits =
-            OpenAppTraits(
-                packageName = packageName,
-                isSystemApp = info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
-                isHomeApp = packageName in homeApps,
-                category = info.category
-            )
         if (!GamePauseRules.canPause(traits, neverPause)) {
             Log.i(TAG, "Open app is not pausable: $traits")
             record("Sleep → $name left running")
@@ -194,6 +294,19 @@ internal class GamePauseController(private val context: Context) {
         }
     }
 
+    private fun appInfo(packageName: String): ApplicationInfo? =
+        runCatching { context.packageManager.getApplicationInfo(packageName, 0) }.getOrNull()
+
+    private fun traits(packageName: String, homeApps: Set<String>): OpenAppTraits? =
+        appInfo(packageName)?.let { info ->
+            OpenAppTraits(
+                packageName = packageName,
+                isSystemApp = info.flags and ApplicationInfo.FLAG_SYSTEM != 0,
+                isHomeApp = packageName in homeApps,
+                category = info.category
+            )
+        }
+
     private fun homeApps(): Set<String> =
         context.packageManager
             .queryIntentActivities(
@@ -203,18 +316,7 @@ internal class GamePauseController(private val context: Context) {
             .map { it.activityInfo.packageName }
             .toSet()
 
-    /** SleepManager itself and the apps it already controls in its own way. */
-    private fun managedApps(): Set<String> =
-        setOf(
-            context.packageName,
-            HelperController.PACKAGE,
-            BasicSyncController.PACKAGE,
-            KeyMapperController.PACKAGE,
-            JamesDspController.O2P_PACKAGE,
-            JamesDspController.ROOTLESS_PACKAGE,
-            RaOfflineProxyController.PACKAGE,
-            TailscaleController.PACKAGE
-        ) + SyncthingController.installedTargets(context).map { it.packageName }
+    private fun managedApps(): Set<String> = ManagedApps.packages(context)
 
     private fun label(packageName: String): String =
         runCatching {

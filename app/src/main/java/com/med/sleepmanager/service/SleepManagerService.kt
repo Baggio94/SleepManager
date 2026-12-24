@@ -1411,6 +1411,7 @@ class SleepManagerService : Service() {
 
     private fun onScreenOff() {
         fullScreenRestore.onSleep()
+        SleepBlockedNotifier.cancel(this)
         basicSyncWakeRestorer.reset()
         closedLidState.clearSleepRequestPending()
 
@@ -2968,6 +2969,7 @@ class SleepManagerService : Service() {
             sleepSession = finishedSleepSession,
             restorationPending = SleepCycleStore.isActive(this)
         )
+        gamePause.reportOpenApp(finishedSleepSession)
         sleepReport.report(finishedSleepSession)
 
         if (wakeDecision.cancelSleepDelay) {

@@ -11,6 +11,10 @@ object AppPreferences {
     private const val KEY_BATTERY_SAVER_ACTION = "battery_saver_action"
     private const val KEY_PAUSE_GAME = "pause_game_during_sleep"
     private const val KEY_HIDE_FROM_RECENTS = "hide_from_recents"
+    private const val KEY_CLOSE_APPS = "close_apps_during_sleep"
+    private const val KEY_WARN_BLOCKED = "warn_when_sleep_is_blocked"
+    private const val KEY_ALLOWED_BLOCKERS = "apps_allowed_to_block_sleep"
+    private const val KEY_PROTECT_OPEN_APP = "protect_open_app_from_cleaning"
     private const val KEY_RESTORE_FULL_SCREEN = "restore_full_screen_on_wake"
     private const val KEY_CHARGING_SEPARATION_LID = "charging_separation_lid"
     private const val KEY_SYNCTHING = "syncthing"
@@ -83,6 +87,38 @@ object AppPreferences {
 
     fun setRestoreFullScreenOnWake(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_RESTORE_FULL_SCREEN, value).apply()
+
+    /** Apps the user chose to close each time the device sleeps. */
+    fun closeAppsDuringSleep(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_CLOSE_APPS, null).orEmpty().toSet()
+
+    fun setCloseAppDuringSleep(context: Context, packageName: String, close: Boolean) {
+        val apps = closeAppsDuringSleep(context)
+        prefs(context).edit()
+            .putStringSet(KEY_CLOSE_APPS, if (close) apps + packageName else apps - packageName)
+            .apply()
+    }
+
+    fun warnWhenSleepIsBlocked(context: Context) =
+        prefs(context).getBoolean(KEY_WARN_BLOCKED, true)
+
+    fun setWarnWhenSleepIsBlocked(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_WARN_BLOCKED, value).apply()
+
+    /** Apps the user prefers to keep open although they keep the device awake. */
+    fun appsAllowedToBlockSleep(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ALLOWED_BLOCKERS, null).orEmpty().toSet()
+
+    fun allowAppToBlockSleep(context: Context, packageName: String) =
+        prefs(context).edit()
+            .putStringSet(KEY_ALLOWED_BLOCKERS, appsAllowedToBlockSleep(context) + packageName)
+            .apply()
+
+    fun protectOpenAppFromCleaning(context: Context) =
+        prefs(context).getBoolean(KEY_PROTECT_OPEN_APP, true)
+
+    fun setProtectOpenAppFromCleaning(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_PROTECT_OPEN_APP, value).apply()
 
     /** For handhelds that stop SleepManager when it is swiped away. */
     fun hideFromRecents(context: Context) =

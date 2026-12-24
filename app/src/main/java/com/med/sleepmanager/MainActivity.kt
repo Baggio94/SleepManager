@@ -1,9 +1,9 @@
 package com.med.sleepmanager
 
+import android.annotation.SuppressLint
 import android.app.admin.DevicePolicyManager
 import android.app.ActivityManager
 import android.app.AlarmManager
-import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.ClipboardManager
 import android.content.ClipData
@@ -21,6 +21,8 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.widget.Toast
 import java.util.concurrent.Executors
 import androidx.activity.ComponentActivity
@@ -30,6 +32,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +60,8 @@ import com.med.sleepmanager.protection.ClosedLidAdmin
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.qs.SleepManagerTileService
 import com.med.sleepmanager.service.SleepManagerService
+import com.med.sleepmanager.ui.controller.ControllerState
+import com.med.sleepmanager.ui.controller.LocalController
 import com.med.sleepmanager.ui.screens.SleepManagerScreen
 import com.med.sleepmanager.ui.state.SleepManagerUiState
 import com.med.sleepmanager.ui.state.LiveUiRefreshSnapshot
@@ -360,6 +365,7 @@ class MainActivity : ComponentActivity() {
             uiViewModel.update { it.copy(installerReturnToken = value) }
         }
     internal var openUpdatesOnLaunch = false
+    private val controller = ControllerState()
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -778,6 +784,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            CompositionLocalProvider(LocalController provides controller) {
             SleepManagerTheme(
                 useSystemColors = useSystemColors
             ) {
@@ -954,11 +961,13 @@ class MainActivity : ComponentActivity() {
                         )
                         automaticUpdateChecksState = enabled
                     },
-                    onFinishSetupRequested = {
-                        finishSetup()
-                    },
-                    onFinishAppRequested = {
-                        leaveApp()
+                    onSetupFinished = {
+                        AppPreferences.setSetupComplete(this@MainActivity, true)
+                        DiagnosticsStateStore.recordEvent(
+                            this@MainActivity,
+                            "Setup finished • background automation active"
+                        )
+                        activityRefreshToken++
                     },
                     onClosedLidProtectionChangeRequested = { enabled ->
                         setClosedLidProtectionEnabled(enabled)
@@ -984,6 +993,12 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenBatteryOptimizationRequested = {
                         openBatteryOptimizationSettings()
+                    },
+                    onOpenSystemSettingsRequested = {
+                        launchExternalActivity(
+                            intent = Intent(Settings.ACTION_SETTINGS),
+                            failureMessage = "Unable to open Android settings"
+                        )
                     },
                     onHideFromRecentsChange = { hidden ->
                         AppPreferences.setHideFromRecents(this@MainActivity, hidden)
@@ -1039,9 +1054,6 @@ class MainActivity : ComponentActivity() {
                     onRequestExactAlarmAccessRequested = {
                         requestExactAlarmAccess()
                     },
-                    onShowTimePickerRequested = { initialMinutes, onSelected ->
-                        showTimePicker(initialMinutes, onSelected)
-                    },
                     onRestoreSyncthingRequested = {
                         restoreSyncthingTransactionNow()
                     },
@@ -1060,7 +1072,51 @@ class MainActivity : ComponentActivity() {
                     }
                 )
             }
+            }
         }
+    }
+
+    /**
+     * Button names mean the same on every page: A presses, B goes back, L1
+     * and R1 change page. The D-pad is handled by Compose itself.
+     */
+    // Public in Activity; lint only sees the restricted AndroidX override.
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (ControllerState.isController(event)) controller.active = true
+        val pressed = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                super.dispatchKeyEvent(
+                    KeyEvent(
+                        event.downTime,
+                        event.eventTime,
+                        event.action,
+                        KeyEvent.KEYCODE_DPAD_CENTER,
+                        event.repeatCount
+                    )
+                )
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_L1 -> {
+                if (pressed) controller.onPageShift?.invoke(-1)
+                true
+            }
+            KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (pressed) controller.onPageShift?.invoke(1)
+                true
+            }
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) controller.active = false
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onStart() {
@@ -1279,14 +1335,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun leaveApp() {
-        if (AppPreferences.hideFromRecents(this)) {
-            finishAndRemoveTask()
-        } else {
-            moveTaskToBack(true)
-        }
-    }
-
     private fun applyRecentsVisibility() {
         val hidden = AppPreferences.hideFromRecents(this)
         runCatching {
@@ -1383,38 +1431,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    internal fun finishSetup() {
-        if (!AppPreferences.isEnabled(this)) {
-            Toast.makeText(
-                this,
-                "Enable SleepManager first",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
-        val helperNeeded =
-            (AppPreferences.manageWifi(this) ||
-                AppPreferences.manageBluetooth(this)) &&
-                !RadioController.directAvailable()
-
-        if (
-            helperNeeded &&
-            !HelperController.isBatteryUnrestricted(this)
-        ) {
-            Toast.makeText(
-                this,
-                "Allow Helper background access first.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        AppPreferences.setSetupComplete(this, true)
-        DiagnosticsStateStore.recordEvent(this, "Setup finished • background automation active")
-        leaveApp()
-    }
-
     internal fun setManagerEnabled(enabled: Boolean) {
         if (!enabled) {
             AppPreferences.setEnabled(this, false)
@@ -1429,32 +1445,8 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val helperNeeded =
-            (AppPreferences.manageWifi(this) ||
-                AppPreferences.manageBluetooth(this)) &&
-                !RadioController.directAvailable()
-
-        if (helperNeeded && !HelperController.isInstalled(this)) {
-            Toast.makeText(
-                this,
-                "Install Helper first.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (
-            helperNeeded &&
-            !HelperController.isBatteryUnrestricted(this)
-        ) {
-            Toast.makeText(
-                this,
-                "Allow Helper background access first.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
+        // A missing Helper no longer blocks the switch: Device check explains
+        // what Wi-Fi and Bluetooth still need, and everything else works.
         if (
             AppPreferences.manageClosedLidProtection(this) &&
             (!LidMonitor.isSupported() || !isClosedLidAdminActive())
@@ -1581,24 +1573,6 @@ class MainActivity : ComponentActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
-    }
-
-    internal fun showTimePicker(
-        initialMinutes: Int,
-        onSelected: (Int) -> Unit
-    ) {
-        val hour = initialMinutes / 60
-        val minute = initialMinutes % 60
-
-        TimePickerDialog(
-            this,
-            { _, selectedHour, selectedMinute ->
-                onSelected(selectedHour * 60 + selectedMinute)
-            },
-            hour,
-            minute,
-            true
-        ).show()
     }
 
     internal fun openReleaseUrl(url: String) {

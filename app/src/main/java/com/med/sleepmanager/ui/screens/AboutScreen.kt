@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,8 +41,12 @@ import com.med.sleepmanager.data.UpdateStateStore
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.device.BackgroundReliability
 import com.med.sleepmanager.integration.HelperController
+import com.med.sleepmanager.ui.components.LinkRow
 import com.med.sleepmanager.ui.components.SectionTitle
 import com.med.sleepmanager.ui.components.SettingsCard
+import com.med.sleepmanager.ui.components.ToggleRow
+import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.update.UpdateChecker
 import com.med.sleepmanager.update.UpdateCheckResult
@@ -51,7 +56,6 @@ import com.med.sleepmanager.update.UpdateInstaller
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.med.sleepmanager.ui.feedbackChange
 
 internal enum class AboutScrollTarget {
     UPDATES,
@@ -64,6 +68,9 @@ internal fun AboutPage(
     backgroundReliability: BackgroundReliability.Snapshot?,
     automaticUpdateChecks: Boolean,
     notificationsAllowed: Boolean,
+    useSystemColors: Boolean,
+    onUseSystemColorsChange: (Boolean) -> Unit,
+    onOpenDeviceCheck: () -> Unit,
     onAutomaticUpdateChecksChange: (Boolean) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onOpenExternalUrl: (String) -> Unit,
@@ -140,7 +147,7 @@ internal fun AboutPage(
             )
         )
 
-        SettingsCard {
+        SettingsCard(Modifier.readable()) {
             Column(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -162,7 +169,7 @@ internal fun AboutPage(
             subtitle = stringResource(R.string.about_app_details_description)
         )
 
-        SettingsCard {
+        SettingsCard(Modifier.readable()) {
             AboutInfoRow(
                 label = stringResource(R.string.app_name),
                 value = packageInfo?.versionName ?: stringResource(R.string.unknown)
@@ -200,30 +207,12 @@ internal fun AboutPage(
         SettingsCard(
             modifier = Modifier.bringIntoViewRequester(updatesContentRequester)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.about_automatic_update_checks),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        stringResource(R.string.about_automatic_update_checks_description),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = automaticUpdateChecks,
-                    onCheckedChange = feedbackChange(onAutomaticUpdateChecksChange)
-                )
-            }
+            ToggleRow(
+                title = stringResource(R.string.about_automatic_update_checks),
+                subtitle = stringResource(R.string.about_automatic_update_checks_description),
+                checked = automaticUpdateChecks,
+                onCheckedChange = onAutomaticUpdateChecksChange
+            )
 
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -601,6 +590,23 @@ internal fun AboutPage(
             }
         }
 
+        SettingsCard {
+            LinkRow(
+                title = stringResource(R.string.about_device_check),
+                subtitle = stringResource(R.string.about_device_check_description),
+                onClick = onOpenDeviceCheck,
+                modifier = Modifier.testTag("open_device_check")
+            )
+            if (Build.VERSION.SDK_INT >= 31) {
+                ToggleRow(
+                    title = stringResource(R.string.use_system_colors),
+                    subtitle = stringResource(R.string.material_you),
+                    checked = useSystemColors,
+                    onCheckedChange = onUseSystemColorsChange
+                )
+            }
+        }
+
         SectionTitle(
             title = stringResource(R.string.about_background_reliability),
             subtitle = stringResource(
@@ -679,7 +685,7 @@ internal fun AboutPage(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            AdvancedToggleRow(
+            ToggleRow(
                 title = stringResource(R.string.about_hide_from_recents),
                 subtitle = stringResource(R.string.about_hide_from_recents_description),
                 checked = hideFromRecents,
@@ -861,6 +867,7 @@ private fun AboutActionButtons(
         ) {
             TextButton(
                 onClick = feedbackClick(onSecondaryClick),
+                modifier = Modifier.focusRing(CircleShape),
                 enabled = enabled
             ) {
                 Text(secondaryActionLabel)
@@ -870,6 +877,7 @@ private fun AboutActionButtons(
         if (textAction) {
             TextButton(
                 onClick = feedbackClick(onClick),
+                modifier = Modifier.focusRing(CircleShape),
                 enabled = enabled
             ) {
                 Text(actionLabel)
@@ -877,6 +885,7 @@ private fun AboutActionButtons(
         } else {
             OutlinedButton(
                 onClick = feedbackClick(onClick),
+                modifier = Modifier.focusRing(CircleShape),
                 enabled = enabled
             ) {
                 Text(actionLabel)
@@ -884,23 +893,6 @@ private fun AboutActionButtons(
         }
     }
 }
-
-@Composable
-internal fun formatDuration(valueMs: Long): String =
-    when (valueMs) {
-        0L -> stringResource(R.string.grace_immediate)
-        3000L -> stringResource(R.string.duration_3_seconds)
-        5000L -> stringResource(R.string.duration_5_seconds)
-        10000L -> stringResource(R.string.duration_10_seconds)
-        60000L -> stringResource(R.string.duration_1_minute)
-        300000L -> stringResource(R.string.duration_5_minutes)
-        600000L -> stringResource(R.string.duration_10_minutes)
-        1800000L -> stringResource(R.string.duration_30_minutes)
-        else -> stringResource(
-            R.string.duration_seconds_compact,
-            valueMs / 1000L
-        )
-    }
 
 internal fun formatTime(minutes: Int): String {
     val safe = minutes.coerceIn(0, 1439)
@@ -915,7 +907,9 @@ internal fun InfoCard(
     onAction: (() -> Unit)? = null
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onAction == null) Modifier.readable(RoundedCornerShape(18.dp)) else Modifier),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.tertiaryContainer
@@ -937,7 +931,10 @@ internal fun InfoCard(
             )
 
             if (actionLabel != null && onAction != null) {
-                TextButton(onClick = feedbackClick(onAction)) {
+                TextButton(
+                    onClick = feedbackClick(onAction),
+                    modifier = Modifier.focusRing(CircleShape)
+                ) {
                     Text(actionLabel)
                 }
             }

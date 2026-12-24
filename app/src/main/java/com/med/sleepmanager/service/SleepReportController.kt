@@ -1,13 +1,16 @@
 package com.med.sleepmanager.service
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.device.DeviceControlController
+import com.med.sleepmanager.integration.ManagedApps
 import com.med.sleepmanager.rules.HeldWakeLock
 import com.med.sleepmanager.rules.SleepReportRules
 import java.util.concurrent.Executors
@@ -56,21 +59,41 @@ internal class SleepReportController(private val context: Context) {
             if (session.chargedDuringSleep) mainHandler.post { record("charging can prevent deep sleep") }
             return
         }
+        val app = closableApp(blocker)
         val name = name(blocker)
         mainHandler.post {
-            BatterySleepStore.setKeptAwakeBy(context, session.startedAt, name)
+            BatterySleepStore.setKeptAwakeBy(context, session.startedAt, name, app)
             record("kept awake by $name")
+            if (
+                app != null &&
+                AppPreferences.warnWhenSleepIsBlocked(context) &&
+                app !in AppPreferences.appsAllowedToBlockSleep(context) &&
+                app !in AppPreferences.closeAppsDuringSleep(context)
+            ) {
+                SleepBlockedNotifier.notify(context, label(app) ?: name)
+            }
         }
     }
 
-    private fun name(lock: HeldWakeLock): String {
-        val packages = context.packageManager
-        val app =
-            packages.getPackagesForUid(lock.uid)?.firstOrNull()?.let { packageName ->
-                runCatching {
-                    packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0))
-                }.getOrNull()?.toString()
+    /** A regular app the user could choose to close; never part of the system. */
+    private fun closableApp(lock: HeldWakeLock): String? =
+        context.packageManager.getPackagesForUid(lock.uid)
+            ?.singleOrNull()
+            ?.takeIf { it !in ManagedApps.packages(context) }
+            ?.takeIf { packageName ->
+                runCatching { context.packageManager.getApplicationInfo(packageName, 0) }
+                    .getOrNull()
+                    ?.let { it.flags and ApplicationInfo.FLAG_SYSTEM == 0 } == true
             }
+
+    private fun label(packageName: String): String? =
+        runCatching {
+            val packages = context.packageManager
+            packages.getApplicationLabel(packages.getApplicationInfo(packageName, 0)).toString()
+        }.getOrNull()
+
+    private fun name(lock: HeldWakeLock): String {
+        val app = context.packageManager.getPackagesForUid(lock.uid)?.firstOrNull()?.let(::label)
         return when {
             app != null && lock.isAudio -> "$app sound"
             app != null -> app

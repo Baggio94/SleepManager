@@ -4,13 +4,17 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
+import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -58,6 +62,7 @@ class BatteryHistoryUiTest {
         seedWeek()
         shell("wm size 1920x1080")
         shell("wm density 360")
+        AppPreferences.setSetupComplete(context, true)
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()
     }
@@ -71,7 +76,10 @@ class BatteryHistoryUiTest {
 
     @Test
     fun historyCard_rendersRangesAndSelectsATappedPeriod() {
-        composeRule.onNodeWithContentDescription("Stats").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("nav_stats")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_stats").performClick()
         composeRule.waitForIdle()
 
         val list = composeRule.onNodeWithTag("main_list")
@@ -99,6 +107,41 @@ class BatteryHistoryUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("history_selection").assertIsDisplayed()
         saveScreenshot("history-7d-selected.png")
+    }
+
+    @Test
+    fun historyChart_isExploredWithAController() {
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("nav_stats")).fetchSemanticsNodes().isNotEmpty()
+        }
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        press(KeyEvent.KEYCODE_BUTTON_R1)
+        composeRule.onNodeWithTag("top_app_title").assertTextEquals("Stats")
+        waitForChart()
+
+        composeRule.onNodeWithTag("history_chart").requestFocus()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("history_chart").assertIsFocused()
+
+        press(KeyEvent.KEYCODE_BUTTON_A)
+        composeRule.onNodeWithText("Leave the chart").assertIsDisplayed()
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_LEFT) }
+        composeRule.onNodeWithTag("history_chart").assertIsFocused()
+        saveScreenshot("history-controller.png")
+
+        // B leaves the chart first, and only then the page.
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        composeRule.onNodeWithText("Leave the chart").assertDoesNotExist()
+        composeRule.onNodeWithTag("top_app_title").assertTextEquals("Stats")
+        press(KeyEvent.KEYCODE_BUTTON_B)
+        composeRule.onNodeWithTag("quick_options").assertExists()
+    }
+
+    private fun press(keyCode: Int) {
+        // Keys go to the focused window, which takes a moment after a resize.
+        composeRule.waitUntil(timeoutMillis = 10_000) { composeRule.activity.hasWindowFocus() }
+        instrumentation.sendKeyDownUpSync(keyCode)
+        composeRule.waitForIdle()
     }
 
     private fun waitForChart() {

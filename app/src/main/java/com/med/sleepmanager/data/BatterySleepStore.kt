@@ -98,7 +98,13 @@ object BatterySleepStore {
         val startChargeUah: Long? = null,
         val endChargeUah: Long? = null,
         /** What prevented deep sleep, when it is known. */
-        val keptAwakeBy: String? = null
+        val keptAwakeBy: String? = null,
+        /** The app behind [keptAwakeBy], when it is one the user can close. */
+        val keptAwakePackage: String? = null,
+        /** The game or app that was open when the device went to sleep. */
+        val openApp: String? = null,
+        /** Why [openApp] was no longer running after wake; null when it was. */
+        val openAppClosed: String? = null
     ) {
         val drainPerHour: Double?
             get() {
@@ -508,14 +514,32 @@ object BatterySleepStore {
     }
 
     /** Adds the cause found after wake to a session that is already stored. */
-    fun setKeptAwakeBy(context: Context, startedAt: Long, name: String) {
-        saveHistory(
-            context,
-            readHistory(context).map {
-                if (it.startedAt == startedAt) it.copy(keptAwakeBy = name) else it
-            }
-        )
+    fun setKeptAwakeBy(
+        context: Context,
+        startedAt: Long,
+        name: String,
+        packageName: String?
+    ) = updateSession(context, startedAt) {
+        it.copy(keptAwakeBy = name, keptAwakePackage = packageName)
     }
+
+    fun setOpenApp(
+        context: Context,
+        startedAt: Long,
+        name: String,
+        closedBecause: String?
+    ) = updateSession(context, startedAt) {
+        it.copy(openApp = name, openAppClosed = closedBecause)
+    }
+
+    private fun updateSession(
+        context: Context,
+        startedAt: Long,
+        change: (SleepSession) -> SleepSession
+    ) = saveHistory(
+        context,
+        readHistory(context).map { if (it.startedAt == startedAt) change(it) else it }
+    )
 
     private fun appendSession(context: Context, session: SleepSession) =
         saveHistory(context, readHistory(context) + session)
@@ -556,6 +580,9 @@ object BatterySleepStore {
                             put("endChargeUah", it)
                         }
                         item.keptAwakeBy?.let { put("keptAwakeBy", it) }
+                        item.keptAwakePackage?.let { put("keptAwakePackage", it) }
+                        item.openApp?.let { put("openApp", it) }
+                        item.openAppClosed?.let { put("openAppClosed", it) }
                         put("falseWakeCount", item.falseWakeCount.coerceAtLeast(0))
                     }
             )
@@ -633,7 +660,12 @@ object BatterySleepStore {
                                     null
                                 },
                             keptAwakeBy =
-                                item.optString("keptAwakeBy").ifEmpty { null }
+                                item.optString("keptAwakeBy").ifEmpty { null },
+                            keptAwakePackage =
+                                item.optString("keptAwakePackage").ifEmpty { null },
+                            openApp = item.optString("openApp").ifEmpty { null },
+                            openAppClosed =
+                                item.optString("openAppClosed").ifEmpty { null }
                         )
                     )
                 }

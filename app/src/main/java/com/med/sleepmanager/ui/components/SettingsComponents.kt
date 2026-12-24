@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
+import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.feedbackClick
 
 import kotlinx.coroutines.Dispatchers
@@ -87,92 +89,17 @@ internal fun SettingRow(
     @DrawableRes icon: Int,
     title: String,
     subtitle: String,
-    status: String? = null,
     checked: Boolean,
     enabled: Boolean,
-    dimWhenDisabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
-) {
-    val contentAlpha = if (enabled || !dimWhenDisabled) 1f else 0.55f
-    val secondaryAlpha = if (enabled || !dimWhenDisabled) 1f else 0.6f
-    val toggleContentDescription =
-        stringResource(R.string.toggle_content_description, title)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = when {
-                checked && enabled -> MaterialTheme.colorScheme.primary
-                enabled -> MaterialTheme.colorScheme.secondaryContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = when {
-                    checked && enabled -> MaterialTheme.colorScheme.onPrimary
-                    enabled -> MaterialTheme.colorScheme.onSecondaryContainer
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                },
-                modifier = Modifier
-                    .padding(10.dp)
-                    .size(22.dp)
-            )
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface.copy(
-                    alpha = contentAlpha
-                )
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                    alpha = secondaryAlpha
-                )
-            )
-
-            status?.let { currentStatus ->
-                val isActive =
-                    currentStatus.endsWith(": ON") ||
-                        currentStatus.endsWith(": RUNNING") ||
-                        currentStatus.endsWith(": CONNECTED")
-                Text(
-                    currentStatus,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when {
-                        currentStatus.contains("CHECKING") -> MaterialTheme.colorScheme.onSurfaceVariant
-                        isActive -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-        }
-
-        Switch(
-            checked = checked,
-            onCheckedChange = feedbackChange(onCheckedChange),
-            enabled = enabled,
-            modifier = Modifier
-                                .semantics {
-                    contentDescription = toggleContentDescription
-                }
-        )
-    }
-}
+) = ToggleRow(
+    title = title,
+    subtitle = subtitle,
+    checked = checked,
+    onCheckedChange = onCheckedChange,
+    icon = icon,
+    enabled = enabled
+)
 
 @Composable
 internal fun CompactIntegrationRow(
@@ -276,7 +203,10 @@ internal fun CompactIntegrationRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 onOpen?.let { open ->
-                    OutlinedButton(onClick = feedbackClick(open)) {
+                    OutlinedButton(
+                        onClick = feedbackClick(open),
+                        modifier = Modifier.focusRing(CircleShape)
+                    ) {
                         Text(stringResource(R.string.open))
                     }
                 }
@@ -284,6 +214,7 @@ internal fun CompactIntegrationRow(
                 if (secondaryActionLabel != null && onSecondaryAction != null) {
                     TextButton(
                         onClick = feedbackClick(onSecondaryAction),
+                        modifier = Modifier.focusRing(CircleShape),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                     ) {
                         Text(secondaryActionLabel)
@@ -314,7 +245,8 @@ internal fun CompactIntegrationRow(
                     onCheckedChange = feedbackChange(onCheckedChange),
                     enabled = enabled,
                     modifier = Modifier
-                                                .semantics {
+                    .focusRing(CircleShape)
+                    .semantics {
                         contentDescription = toggleContentDescription
                     }
                 )
@@ -350,7 +282,8 @@ internal fun CompactIntegrationRow(
                 onCheckedChange = feedbackChange(onCheckedChange),
                 enabled = enabled,
                 modifier = Modifier
-                                                .semantics {
+                    .focusRing(CircleShape)
+                    .semantics {
                     contentDescription = toggleContentDescription
                 }
             )
@@ -369,6 +302,7 @@ internal fun CompactSupportedAppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .readable(RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)

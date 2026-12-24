@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.feedbackClick
 import java.util.Locale
 
@@ -250,10 +252,12 @@ internal fun BatteryStatsPage(
 internal fun StatsCard(
     title: String,
     modifier: Modifier = Modifier,
+    /** False when the card has its own stops for a controller. */
+    readable: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(if (readable) Modifier.readable() else Modifier),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -647,6 +651,8 @@ internal fun InteractiveBatteryGauge(
     Column(
         modifier = modifier
             .testTag("battery_gauge")
+            .focusRing(RoundedCornerShape(24.dp))
+            .padding(6.dp)
             .clickable(onClick = onGaugeClick)
             .semantics {
                 contentDescription = gaugeContentDescription
@@ -833,7 +839,8 @@ internal fun PendingRestoreCard(
                 color = MaterialTheme.colorScheme.onTertiaryContainer
             )
             OutlinedButton(
-                onClick = feedbackClick(onForget)
+                onClick = feedbackClick(onForget),
+                modifier = Modifier.focusRing(CircleShape)
             ) {
                 Text(stringResource(R.string.stats_forget_pending_restore))
             }

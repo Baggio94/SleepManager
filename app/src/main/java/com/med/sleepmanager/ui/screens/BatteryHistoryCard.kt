@@ -3,7 +3,9 @@ package com.med.sleepmanager.ui.screens
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -30,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +44,11 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,6 +76,9 @@ import com.med.sleepmanager.history.BehaviorTimeline
 import com.med.sleepmanager.history.HistoryActivitySpan
 import com.med.sleepmanager.history.HistoryRange
 import com.med.sleepmanager.history.HistorySpan
+import com.med.sleepmanager.ui.controller.ControllerHint
+import com.med.sleepmanager.ui.controller.LocalController
+import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.feedbackClick
 import java.time.Instant
 import java.time.ZoneId
@@ -123,7 +135,8 @@ internal fun BatteryHistoryCard() {
 
     StatsCard(
         title = stringResource(R.string.history_title),
-        modifier = Modifier.testTag("history_card")
+        modifier = Modifier.testTag("history_card"),
+        readable = false
     ) {
         HistoryRangeSelector(range = range, onRangeChange = { range = it })
 
@@ -265,6 +278,7 @@ private fun HistoryRangeSelector(
                 onClick = feedbackClick { onRangeChange(option) },
                 modifier = Modifier
                     .weight(1f)
+                    .focusRing(RoundedCornerShape(12.dp))
                     .heightIn(min = 44.dp)
                     .testTag("history_range_${option.name.lowercase(Locale.US)}")
                     .semantics { this.selected = selected },
@@ -343,6 +357,18 @@ private fun HistoryChart(
         widest + with(density) { 10.dp.toPx() }
     }
     val haptics = LocalHapticFeedback.current
+    val controller = LocalController.current
+    // With a controller, A enters the chart and B leaves it, so moving down
+    // the page never gets stuck in here.
+    var exploring by remember { mutableStateOf(false) }
+    fun explore(active: Boolean) {
+        exploring = active
+        controller.hint = if (active) ControllerHint.CHART else ControllerHint.DEFAULT
+    }
+    BackHandler(enabled = exploring) { explore(false) }
+    DisposableEffect(Unit) {
+        onDispose { if (exploring) controller.hint = ControllerHint.DEFAULT }
+    }
     var scrubX by remember(chart) { mutableStateOf<Float?>(null) }
     val axisLabels = remember(chart.fromMs, chart.toMs) {
         axisTicks(chart.fromMs, chart.toMs)
@@ -368,6 +394,31 @@ private fun HistoryChart(
             .height(chartHeight(trackLabels.size))
             .testTag("history_chart")
             .semantics { this.contentDescription = contentDescription }
+            .focusRing(RoundedCornerShape(12.dp))
+            .onFocusChanged { if (!it.isFocused && exploring) explore(false) }
+            .onPreviewKeyEvent { event ->
+                val pressed = event.type == KeyEventType.KeyDown
+                when (event.key) {
+                    Key.DirectionCenter, Key.Enter -> {
+                        if (pressed) explore(!exploring)
+                        true
+                    }
+                    Key.DirectionLeft, Key.DirectionRight -> {
+                        if (exploring && pressed) {
+                            val step = if (event.key == Key.DirectionLeft) -1 else 1
+                            val index =
+                                chart.activity.indexOfFirst {
+                                    it.session.startedAt == selected.session.startedAt
+                                }
+                            chart.activity.getOrNull(index + step)?.let(onSelect)
+                        }
+                        exploring
+                    }
+                    Key.DirectionUp, Key.DirectionDown -> exploring
+                    else -> false
+                }
+            }
+            .focusable()
             .pointerInput(chart, gutterPx) {
                 detectTapGestures { position ->
                     chart.activityAtX(position.x, gutterPx, size.width.toFloat())?.let(onSelect)
@@ -494,6 +545,12 @@ private fun HistoryChart(
         // Blocked false wakes, just above the activity track.
         chart.protectedWakes.forEach { time ->
             drawCircle(palette.marker, 2.5.dp.toPx(), Offset(x(time), tracksTop - trackGap * 0.75f))
+        }
+
+        // Cursor in the middle of the period chosen with a controller.
+        if (exploring) {
+            val cx = ((selLeft + selRight) / 2).coerceIn(plotLeft, plotRight)
+            drawLine(palette.battery, Offset(cx, batteryTop), Offset(cx, contentBottom), 3.dp.toPx())
         }
 
         // Scrub cursor while a finger slides across the chart.

@@ -28,7 +28,7 @@
 - On wake, Battery Saver is shown as "disabled" instead of "restored".
 
 ### Compatibility
-- Main app: **1.0.0-beta1 / versionCode 575**.
+- Main app: **1.0.0-beta2 / versionCode 576**.
 
 ## 0.9.1 — 2026-12-23
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,7 +29,8 @@ import com.med.sleepmanager.ui.activity.ActivityTimelineBuilder
 import com.med.sleepmanager.ui.activity.ActivityTimelineGroup
 import com.med.sleepmanager.ui.activity.ActivityTimelineKind
 import com.med.sleepmanager.ui.components.SettingsCard
-import com.med.sleepmanager.ui.feedbackChange
+import com.med.sleepmanager.ui.components.ToggleRow
+import com.med.sleepmanager.ui.controller.readable
 import java.util.Date
 
 @Composable
@@ -65,38 +65,15 @@ internal fun ActivityLogPage(
         }
 
         SettingsCard {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.activity_advanced_diagnostics),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        stringResource(R.string.activity_advanced_diagnostics_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            ToggleRow(
+                title = stringResource(R.string.activity_advanced_diagnostics),
+                subtitle = stringResource(R.string.activity_advanced_diagnostics_description),
+                checked = advancedDiagnostics,
+                onCheckedChange = { enabled ->
+                    advancedDiagnostics = enabled
+                    AppPreferences.setAdvancedDiagnosticsEnabled(context, enabled)
                 }
-
-                Switch(
-                    checked = advancedDiagnostics,
-                    onCheckedChange = feedbackChange { enabled ->
-                        advancedDiagnostics = enabled
-                        AppPreferences.setAdvancedDiagnosticsEnabled(context, enabled)
-                    },
-                )
-            }
+            )
         }
     }
 }
@@ -154,7 +131,7 @@ private fun ActivityTimelineCard(
             )
         }
 
-        SettingsCard {
+        SettingsCard(Modifier.readable()) {
             Text(
                 text = sequence,
                 modifier =

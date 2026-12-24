@@ -32,6 +32,8 @@
         <package android:name="james.dsp" />
         <package android:name="me.timschneeberger.rootlessjamesdsp" />
         <package android:name="io.github.sds100.keymapper" />
+        <package android:name="com.odin.gameassistant" />
+        <package android:name="com.mediatek.duraspeed" />
         <provider android:authorities="com.raofflineproxy.config" />
         <!-- Tell games and emulators apart from launchers when pausing them. -->
         <intent>

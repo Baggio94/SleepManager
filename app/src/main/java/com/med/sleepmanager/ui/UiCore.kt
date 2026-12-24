@@ -61,7 +61,7 @@ internal fun <T> feedbackChange(action: (T) -> Unit): (T) -> Unit {
 
 internal enum class AppSection {
     HOME,
-    ADVANCED,
+    SLEEP,
     STATS,
     ACTIVITY_LOG,
     ABOUT
@@ -71,38 +71,23 @@ internal enum class AppSection {
 internal val AppSection.labelRes: Int
     get() = when (this) {
         AppSection.HOME -> R.string.nav_home
-        AppSection.ADVANCED -> R.string.nav_advanced
+        AppSection.SLEEP -> R.string.nav_sleep
         AppSection.STATS -> R.string.nav_stats
         AppSection.ACTIVITY_LOG -> R.string.nav_activity_log
         AppSection.ABOUT -> R.string.nav_about
     }
 
+/** Home and Sleep write their own title. */
 @get:StringRes
 internal val AppSection.titleRes: Int
-    get() = when (this) {
-        AppSection.HOME -> R.string.app_name
-        AppSection.ADVANCED -> R.string.section_advanced_title
-        AppSection.STATS -> R.string.nav_stats
-        AppSection.ACTIVITY_LOG -> R.string.nav_activity_log
-        AppSection.ABOUT -> R.string.nav_about
-    }
-
-@get:StringRes
-internal val AppSection.subtitleRes: Int
-    get() = when (this) {
-        AppSection.HOME -> R.string.section_home_subtitle
-        AppSection.ADVANCED -> R.string.section_advanced_subtitle
-        AppSection.STATS -> R.string.section_stats_subtitle
-        AppSection.ACTIVITY_LOG -> R.string.section_activity_log_subtitle
-        AppSection.ABOUT -> R.string.section_about_subtitle
-    }
+    get() = labelRes
 
 internal val AppSection.iconRes: Int
     get() = when (this) {
-        AppSection.HOME -> R.drawable.ic_home
-        AppSection.ADVANCED -> R.drawable.ic_advanced
-        AppSection.STATS -> R.drawable.ic_battery
-        AppSection.ACTIVITY_LOG -> R.drawable.ic_activity_log
-        AppSection.ABOUT -> R.drawable.ic_info
+        AppSection.HOME -> R.drawable.ic_nav_home
+        AppSection.SLEEP -> R.drawable.ic_nav_sleep
+        AppSection.STATS -> R.drawable.ic_nav_stats
+        AppSection.ACTIVITY_LOG -> R.drawable.ic_nav_activity
+        AppSection.ABOUT -> R.drawable.ic_nav_about
     }
 
