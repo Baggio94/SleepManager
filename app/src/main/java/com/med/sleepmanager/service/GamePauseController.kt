@@ -3,6 +3,7 @@ package com.med.sleepmanager.service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -20,6 +21,7 @@ import com.med.sleepmanager.integration.ManagedApps
 import com.med.sleepmanager.rules.AppExitRules
 import com.med.sleepmanager.rules.GamePauseRules
 import com.med.sleepmanager.rules.OpenAppTraits
+import com.med.sleepmanager.rules.RecentAppsRules
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -168,6 +170,7 @@ internal class GamePauseController(private val context: Context) {
             if (!running || !sleeping) return@forEach
             val closed =
                 DeviceControlController.executePrivileged("am force-stop $packageName").isSuccess
+            if (closed) removeFromRecentApps(packageName)
             record(
                 if (closed) {
                     "Sleep → ${label(packageName)} closed"
@@ -175,6 +178,18 @@ internal class GamePauseController(private val context: Context) {
                     "Sleep → ${label(packageName)} could not be closed"
                 }
             )
+        }
+    }
+
+    /** A closed app keeps its card, which looks as if it were still open. */
+    private fun removeFromRecentApps(packageName: String) {
+        if (!RecentAppsRules.canRemove(Build.VERSION.SDK_INT)) return
+        val output =
+            DeviceControlController.executePrivileged(RecentAppsRules.LIST_COMMAND).getOrNull()
+        RecentAppsRules.taskIds(output, packageName).forEach { taskId ->
+            // After a wake the user may already be opening the app again.
+            if (!sleeping) return
+            DeviceControlController.executePrivileged(RecentAppsRules.removeCommand(taskId))
         }
     }
 
