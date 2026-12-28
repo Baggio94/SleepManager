@@ -353,7 +353,7 @@ internal object ActivityTimelineBuilder {
 
             message.startsWith(WirelessSetupRules.EVENT_PREFIX) ->
                 return listOf(
-                    "${message.substringAfter(" · ")} left unchanged: setup not finished, see Device check"
+                    "${message.substringAfter(" · ")} left unchanged: setup was not finished yet"
                 )
 
             message.startsWith("Sleep → radio control unavailable") ->

@@ -159,7 +159,7 @@ internal object ActivityEntries {
             "with some errors",
             "low on memory",
             "may still be off",
-            "setup not finished",
+            "setup was not finished",
             "was closed during sleep",
             "kept awake by",
             "still keeping the device awake",

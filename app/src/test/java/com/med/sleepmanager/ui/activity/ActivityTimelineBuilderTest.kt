@@ -330,7 +330,7 @@ class ActivityTimelineBuilderTest {
         assertEquals(ActivityTimelineKind.SLEEP, groups.single().kind)
         assertEquals(
             listOf(
-                "Wi-Fi and Bluetooth left unchanged: setup not finished, see Device check"
+                "Wi-Fi and Bluetooth left unchanged: setup was not finished yet"
             ),
             groups.single().steps.map { it.text }
         )
