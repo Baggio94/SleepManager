@@ -3,15 +3,26 @@
 ## 1.0.0 — Unreleased
 
 ### New interface
-- **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Running game, Save sync, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown.
+- **App integrations** and **Save sync** show one card per installed app, with its current state and what happens to it during sleep. A missing permission or an outdated app stands out, with a button to fix it when there is one.
+- **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Running game, Save sync, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown, and descriptions only name what works on it.
 - **First launch** offers a recommended setup for the device in one press.
 - **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
+- **Install the Helper** has its own page, opened from Device check. It explains what Android will ask, why the "older app" warning is normal, and what to do if the install was refused.
+- **Stats** starts with the battery level, the standby time left and three key figures, then the history. Everything else is under Details.
+- **Battery history** has a new chart: charging is shown in green, a single band shows when the device was awake or asleep, and the details of a period say whether the lid was closed or an external display was connected.
+- **Activity** shows one card per sleep, with how long it lasted and what was turned off and back on. Press A or tap for each step. Problems stand out and say what to check.
+- **About** shows the version, updates, Device check and links. Options about the app are in **About → Settings**.
+- **Updates** install the Helper first, then SleepManager, from a single button. The download shows its progress, and a refused or cancelled install says what to do next.
+- Each sleep option has its own card. Wi-Fi, Bluetooth, Battery Saver and the conditions show their current state, and what is already off is described as staying off.
+- When both versions of Syncthing-Fork are installed, **Save sync** lets you choose which one to stop. Otherwise the installed one is used.
+- Messages appear inside the app, in the same style, and say what to do when something fails.
 - Pages adapt to wide, 4:3, square and vertical screens.
 - Existing settings are kept.
 
 ### Controller support
 - Every action works with a controller as well as with a finger: D-pad to move, A to select, B to go back, L1 and R1 to change page. A clear frame shows what is selected, and button hints appear only while a controller is used.
-- Battery history can be explored with A, left and right. Times and delays use − and + instead of a clock dial.
+- B returns to the item you came from.
+- Battery history can be explored with A, left and right, with the details of each period above the chart. Times and delays use − and + instead of a clock dial.
 
 ### Games and emulators during sleep
 On devices with direct system control:
@@ -27,11 +38,13 @@ On devices with direct system control:
 
 ### Recent apps
 - SleepManager now appears in recent apps like any other app and reopens where you left it.
-- **About → Hide from recent apps** brings the previous behavior back for devices that stop SleepManager when it is swiped away.
+- **About → Settings → Hide from recent apps** brings the previous behavior back for devices that stop SleepManager when it is swiped away.
 
 ### Other changes
-- SleepManager can be turned on before the Helper is installed; Device check shows what Wi-Fi and Bluetooth still need.
-- Everything restored on one wake is shown in a single Wake entry in Activity, in order, like Sleep.
+- SleepManager can be turned on before the Helper is installed; Device check shows what Wi-Fi and Bluetooth still need. Until then, Home says that setup is not finished and Activity says that they were left unchanged.
+- Activity keeps more history, and **Advanced diagnostics** is now in **About → Settings**.
+- Times in Battery history follow the 12 or 24-hour setting of the device.
+- Activity tells an app update from a device restart, and no longer shows a Wake entry when the service starts without a sleep before it.
 - Copied logs list the firmware settings that can affect sleep or close background apps.
 
 ### Compatibility

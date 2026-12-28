@@ -62,9 +62,9 @@ Make sure Android has granted the required **Exact Alarm** permission.
 
 Open:
 
-**About → Background Reliability**
+**About → Device check**
 
-Check **Battery Optimization** and **Unused App Restrictions**.
+Check **Unrestricted battery use** and **Unused app limits**.
 
 On Android 11+, you can also use **Activity → Copy log** to include recent Android process-exit information when available.
 

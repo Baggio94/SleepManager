@@ -1,8 +1,8 @@
 # Activity and Diagnostics
 
-The **Activity** page shows recent SleepManager actions with timestamps, making it easier to see what happened during sleep and wake transitions.
+The **Activity** page shows one card per sleep: how long it lasted, what was turned off and what came back. Open a card to see each step with its time. Cards that need attention stand out.
 
-Optional **Advanced diagnostics** adds deeper multi-cycle troubleshooting while keeping normal operation lightweight. When enabled, SleepManager can retain per-cycle system and memory snapshots, false-wake counts, sleep/wake timings and Android process-exit information when available.
+Optional **Advanced diagnostics**, in **About → Settings**, adds deeper multi-cycle troubleshooting while keeping normal operation lightweight. When enabled, SleepManager can retain per-cycle system and memory snapshots, false-wake counts, sleep/wake timings and Android process-exit information when available.
 
 Use **Copy log** to generate a detailed diagnostic report that includes:
 
