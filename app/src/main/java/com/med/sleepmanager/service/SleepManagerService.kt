@@ -23,6 +23,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.med.sleepmanager.FullScreenRestoreActivity
 import com.med.sleepmanager.MainActivity
 import com.med.sleepmanager.R
 import com.med.sleepmanager.api.SleepManagerStatusProvider
@@ -3984,8 +3985,11 @@ class SleepManagerService : Service() {
         super.onTaskRemoved(rootIntent)
         // Only the screen was closed. If the firmware also stops the service,
         // the next line in Activity is a restart, which makes it easy to spot.
-        // The app also removes its own screen when it is hidden from recents.
-        if (!AppPreferences.hideFromRecents(this)) {
+        // The app also removes its own screens: when it is hidden from recents,
+        // and after the short one that clears the status bar on wake.
+        val ownScreen =
+            rootIntent?.component?.className == FullScreenRestoreActivity::class.java.name
+        if (!ownScreen && !AppPreferences.hideFromRecents(this)) {
             DiagnosticsStateStore.recordEvent(
                 this,
                 "Removed from recent apps • still running"
