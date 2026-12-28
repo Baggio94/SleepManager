@@ -397,7 +397,7 @@
     <string name="message_installer_not_opened">Android could not open the installer</string>
     <string name="message_installs_not_allowed">To update, allow installs from SleepManager</string>
     <string name="message_update_gone">The download is gone. Start it again</string>
-    <string name="message_alarms_not_allowed">A wait of 1 min or more needs “Alarms &amp; reminders” allowed</string>
+    <string name="message_alarms_not_allowed">A delay of 1 min or more needs “Alarms &amp; reminders” allowed</string>
     <string name="message_lid_not_allowed">Closed-lid protection needs the permission Android asks for</string>
     <string name="message_lid_sensor_missing">The lid sensor can\'t be read on this device</string>
     <string name="message_install_helper_first">Install the Helper first</string>
