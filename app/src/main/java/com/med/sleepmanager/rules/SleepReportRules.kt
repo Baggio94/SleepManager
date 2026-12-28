@@ -30,13 +30,13 @@ object SleepReportRules {
     fun sleptBadly(deepSleepPercent: Double): Boolean =
         deepSleepPercent < GOOD_DEEP_SLEEP_PERCENT
 
-    /** [drainPercent] is null when the battery was charged during the sleep. */
-    fun summary(durationMs: Long, deepSleepPercent: Double, drainPercent: Int?): String {
+    /** [used] is null when the battery was charged during the sleep. */
+    fun summary(durationMs: Long, deepSleepPercent: Double, used: BatteryPercentRules.Used?): String {
         val battery =
             when {
-                drainPercent == null -> ""
-                drainPercent <= 0 -> ", less than 1% battery used"
-                else -> ", $drainPercent% battery used"
+                used == null -> ""
+                used.lessThan -> ", less than ${used.value}% battery used"
+                else -> ", ${used.value}% battery used"
             }
         return "deep sleep ${deepSleepPercent.toInt()}% of ${duration(durationMs)}$battery"
     }

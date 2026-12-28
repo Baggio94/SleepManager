@@ -18,6 +18,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -212,6 +217,12 @@ private fun CategoryTab(
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = modifier
+            // The options are on the right: going there opens them, like A.
+            .onPreviewKeyEvent { event ->
+                val right = event.key == Key.DirectionRight
+                if (right && event.type == KeyEventType.KeyDown) onSelect()
+                right
+            }
             .returnTarget(category.name)
             .fillMaxWidth()
             .focusRing(CardShape)

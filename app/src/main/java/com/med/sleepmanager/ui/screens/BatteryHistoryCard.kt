@@ -35,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +92,8 @@ import com.med.sleepmanager.ui.components.Segment
 import com.med.sleepmanager.ui.components.SegmentedSelector
 import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.LocalController
+import com.med.sleepmanager.ui.controller.onFocusEnter
+import com.med.sleepmanager.ui.controller.rememberedOnPage
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -164,20 +169,25 @@ internal fun BatteryHistoryCard(wide: Boolean) {
         }
     }
 
+    val rangeFocus = remember { FocusRequester() }
     StatsCard(
         title = stringResource(R.string.history_title),
-        modifier = Modifier.testTag("history_card").bringIntoViewRequester(whole),
+        modifier = Modifier
+            // The choice of range is on the title line, off to the side.
+            .onFocusEnter(setOf(FocusDirection.Down)) { rangeFocus.requestFocus() }
+            .testTag("history_card")
+            .bringIntoViewRequester(whole),
         readable = false,
         ringed = focused,
         compact = true,
         action =
             if (wide) {
-                { HistoryRangeSelector(range, { range = it }, Modifier.width(240.dp)) }
+                { HistoryRangeSelector(range, { range = it }, Modifier.focusRequester(rangeFocus).width(240.dp)) }
             } else {
                 null
             }
     ) {
-        if (!wide) HistoryRangeSelector(range, { range = it }, Modifier.fillMaxWidth())
+        if (!wide) HistoryRangeSelector(range, { range = it }, Modifier.focusRequester(rangeFocus).fillMaxWidth())
 
         when {
             chart == null -> Box(Modifier.fillMaxWidth().height(ChartHeight))
@@ -364,6 +374,7 @@ private fun HistoryChart(
             .fillMaxWidth()
             .testTag("history_chart")
             .semantics { this.contentDescription = contentDescription }
+            .rememberedOnPage()
             .onFocusChanged {
                 onFocusChange(it.isFocused)
                 if (it.isFocused) {

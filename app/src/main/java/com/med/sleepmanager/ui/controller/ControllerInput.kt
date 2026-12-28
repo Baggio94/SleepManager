@@ -4,6 +4,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -70,6 +72,13 @@ internal class ControllerState {
 
     internal var focused: LayoutCoordinates? = null
 
+    /** What had the focus last on the page itself, not in its header or in the menu. */
+    internal var lastOnPage: FocusRequester? = null
+
+    /** False when it is no longer there, or no page element had the focus yet. */
+    fun returnToPage(): Boolean =
+        lastOnPage?.let { runCatching { it.requestFocus() }.getOrDefault(false) } == true
+
     companion object {
         fun isController(event: KeyEvent): Boolean =
             KeyEvent.isGamepadButton(event.keyCode) ||
@@ -80,6 +89,67 @@ internal class ControllerState {
 }
 
 internal val LocalController = staticCompositionLocalOf { ControllerState() }
+
+/** False in the page header: leaving it leads back to the page. */
+internal val LocalOnPage = staticCompositionLocalOf { true }
+
+/**
+ * Android goes to the closest element, which depends on sizes and scrolling.
+ * When the D-pad enters this group [from] one of these sides, [enter] chooses.
+ */
+internal fun Modifier.onFocusEnter(from: Set<FocusDirection>, enter: () -> Unit): Modifier =
+    focusProperties { onEnter = { if (requestedFocusDirection in from) enter() } }.focusGroup()
+
+/** For the header: right never jumps up to it from the page below. */
+internal fun Modifier.notEnteredSideways(): Modifier =
+    focusProperties {
+        onEnter = {
+            if (
+                requestedFocusDirection == FocusDirection.Left ||
+                requestedFocusDirection == FocusDirection.Right
+            ) {
+                cancelFocusChange()
+            }
+        }
+    }.focusGroup()
+
+/** For lists side by side: up and down stay in this one, or lead to the [header]. */
+internal fun Modifier.ownColumn(header: FocusRequester): Modifier =
+    focusProperties {
+        onExit = {
+            when (requestedFocusDirection) {
+                FocusDirection.Up -> header.requestFocus()
+                FocusDirection.Down -> cancelFocusChange()
+            }
+        }
+    }.focusGroup()
+
+/** For elements side by side: up and down always lead to the [first] one. */
+internal fun Modifier.entersFirst(first: FocusRequester): Modifier =
+    onFocusEnter(setOf(FocusDirection.Up, FocusDirection.Down)) { first.requestFocus() }
+
+/** On the menu and the header: [key] goes back to where the focus was on the page. */
+@Composable
+internal fun Modifier.returnsToPage(key: Key, orElse: () -> Boolean = { false }): Modifier {
+    val controller = LocalController.current
+    return onPreviewKeyEvent { event ->
+        event.key == key && event.type == KeyEventType.KeyDown &&
+            (controller.returnToPage() || orElse())
+    }
+}
+
+/** Lets the menu and the header lead back to this element. Part of [focusRing]. */
+@Composable
+internal fun Modifier.rememberedOnPage(): Modifier {
+    val controller = LocalController.current
+    val requester = remember { FocusRequester() }
+    DisposableEffect(controller) {
+        onDispose { if (controller.lastOnPage === requester) controller.lastOnPage = null }
+    }
+    return this
+        .focusRequester(requester)
+        .onFocusChanged { if (it.hasFocus) controller.lastOnPage = requester }
+}
 
 /**
  * False from the moment a page changes until its first element has the focus.
@@ -140,13 +210,16 @@ private val DefaultShape = RoundedCornerShape(16.dp)
 internal fun Modifier.focusRing(
     shape: Shape = DefaultShape,
     /** Adds a light line inside, for elements in the color of the ring itself. */
-    separated: Boolean = false
+    separated: Boolean = false,
+    /** False in the menu, which leads back to the page. */
+    onPage: Boolean = LocalOnPage.current
 ): Modifier {
     val controller = LocalController.current
     var focused by remember { mutableStateOf(false) }
     val position = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val visible = focused && controller.active && LocalFocusSettled.current
     return this
+        .then(if (onPage) Modifier.rememberedOnPage() else Modifier)
         .onFocusChanged {
             focused = it.hasFocus
             if (it.hasFocus) controller.focused = position[0]

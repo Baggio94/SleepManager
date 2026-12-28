@@ -23,6 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +40,7 @@ import com.med.sleepmanager.ui.components.AttentionCard
 import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.components.LinkCard
 import com.med.sleepmanager.ui.components.UpdateAvailableCard
+import com.med.sleepmanager.ui.controller.entersFirst
 import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.state.HomeEnvironment
 import com.med.sleepmanager.ui.state.UpdateFlow
@@ -247,8 +250,12 @@ private fun ProjectLinks(onOpen: (String) -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 430.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                report(Modifier.weight(1f))
+            val first = remember { FocusRequester() }
+            Row(
+                modifier = Modifier.entersFirst(first),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                report(Modifier.focusRequester(first).weight(1f))
                 source(Modifier.weight(1f))
             }
         } else {

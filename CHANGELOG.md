@@ -23,6 +23,7 @@
 ### Controller support
 - Every action works with a controller as well as with a finger: D-pad to move, A to select, B to go back, L1 and R1 to change page. A clear frame shows what is selected, and button hints appear only while a controller is used.
 - B returns to the item you came from.
+- The frame follows the same rules on every page: a section opens on its first option, left returns to the open section, up and down enter a row on its first item, and leaving the menu returns to where you were.
 - Battery history can be explored with A, left and right, with the details of each period above the chart. Times and delays use − and + instead of a clock dial.
 
 ### Games and emulators during sleep
@@ -35,6 +36,7 @@ On devices with direct system control:
 
 ### Sleep report
 - After a sleep of at least 10 minutes, Home and Activity show how much of it was deep sleep and how much battery was used.
+- The battery level in Stats and the battery used by a sleep have one decimal, when the device measures it finely enough.
 - When an app kept the device awake, SleepManager names it on Home and in a notification, and offers to pause its sound or close it during sleep. It never closes anything without being asked.
 
 ### Recent apps

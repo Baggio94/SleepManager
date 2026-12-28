@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -53,6 +54,7 @@ import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.LocalController
 import com.med.sleepmanager.ui.controller.LocalFocusSettled
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.returnsToPage
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.iconRes
 import com.med.sleepmanager.ui.labelRes
@@ -66,12 +68,15 @@ internal fun SideNavigation(
     current: AppSection,
     /** False while a page opens, so the focus never passes through the menu. */
     focusable: Boolean,
-    onSelect: (AppSection) -> Unit
+    onSelect: (AppSection) -> Unit,
+    /** Gives the focus to the page when nothing on it had the focus before. */
+    onEnterPage: () -> Boolean
 ) {
     val currentItem = remember { FocusRequester() }
     Column(
         modifier = Modifier
             .testTag("side_navigation")
+            .returnsToPage(Key.DirectionRight, onEnterPage)
             .entersOn(currentItem)
             // The color goes up behind the status bar; only the items avoid it.
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -104,7 +109,9 @@ internal fun SideNavigation(
 internal fun BottomNavigation(
     current: AppSection,
     focusable: Boolean,
-    onSelect: (AppSection) -> Unit
+    onSelect: (AppSection) -> Unit,
+    /** Gives the focus to the page when nothing on it had the focus before. */
+    onEnterPage: () -> Boolean
 ) {
     val controller = LocalController.current
     val currentItem = remember { FocusRequester() }
@@ -112,6 +119,7 @@ internal fun BottomNavigation(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("bottom_navigation")
+            .returnsToPage(Key.DirectionUp, onEnterPage)
             .entersOn(currentItem)
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .windowInsetsPadding(
@@ -163,7 +171,7 @@ private fun NavigationItem(
                 }
             }
             // The gap keeps the ring visible around the selected page.
-            .focusRing(ItemShape)
+            .focusRing(ItemShape, onPage = false)
             .focusProperties { canFocus = focusable }
             .padding(4.dp)
             .clip(RoundedCornerShape(13.dp))

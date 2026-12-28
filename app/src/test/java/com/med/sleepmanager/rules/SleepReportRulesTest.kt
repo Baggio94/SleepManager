@@ -49,12 +49,12 @@ class SleepReportRulesTest {
     @Test fun summaryNeverRoundsDeepSleepUp() {
         val night = 805 * 60_000L
         assertEquals(
-            "deep sleep 99% of 13h 25m, 1% battery used",
-            SleepReportRules.summary(night, 99.7, 1)
+            "deep sleep 99% of 13h 25m, 1.3% battery used",
+            SleepReportRules.summary(night, 99.7, BatteryPercentRules.Used("1.3", false))
         )
         assertEquals(
             "deep sleep 40% of 25m, less than 1% battery used",
-            SleepReportRules.summary(25 * 60_000L, 40.0, 0)
+            SleepReportRules.summary(25 * 60_000L, 40.0, BatteryPercentRules.Used("1", true))
         )
         assertEquals("deep sleep 0% of 1h 0m", SleepReportRules.summary(hour, 0.0, null))
     }

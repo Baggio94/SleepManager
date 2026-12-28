@@ -49,10 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -97,9 +99,13 @@ import com.med.sleepmanager.ui.controller.FocusMemory
 import com.med.sleepmanager.ui.controller.LocalController
 import com.med.sleepmanager.ui.controller.LocalFocusMemory
 import com.med.sleepmanager.ui.controller.LocalFocusSettled
+import com.med.sleepmanager.ui.controller.LocalOnPage
 import com.med.sleepmanager.ui.controller.controllerScroll
 import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.controller.hintWhileFocused
+import com.med.sleepmanager.ui.controller.notEnteredSideways
+import com.med.sleepmanager.ui.controller.onFocusEnter
+import com.med.sleepmanager.ui.controller.returnsToPage
 import com.med.sleepmanager.ui.feedbackChange
 import com.med.sleepmanager.ui.state.HomeEnvironment
 import com.med.sleepmanager.ui.state.SleepManagerUiState
@@ -273,7 +279,9 @@ internal fun SleepManagerScreen(
     }
 
     fun open(category: SleepCategory) {
-        focusMemory.leave(here())
+        // Next to its options, the list is reached with left. A place kept for
+        // later would bring the focus back to the list when the category opens.
+        if (!panes.sideBySide) focusMemory.leave(here())
         openCategory = category
         paneVisits++
     }
@@ -433,6 +441,10 @@ internal fun SleepManagerScreen(
                 awaitFrame()
                 inputMode.requestInputMode(InputMode.Keyboard)
                 focusMemory.recording = true
+                if (entersOptions && currentScrollState.value > 0) {
+                    currentScrollState.scrollTo(0)
+                    awaitFrame()
+                }
                 // Device check opens on what has to be fixed.
                 val start =
                     opener ?: DeviceCheckRules.firstProblem(checkItems)?.name
@@ -459,7 +471,7 @@ internal fun SleepManagerScreen(
                 // a moment. By now it has arrived, and stays where it is.
                 if (onlyIfLost && anyFocus[0]) return@launch
                 inputMode.requestInputMode(InputMode.Keyboard)
-                if (!focusMemory.request(focusMemory.current)) {
+                if (!controller.returnToPage() && !focusMemory.request(focusMemory.current)) {
                     runCatching { pageFocus.requestFocus() }
                 }
             }
@@ -468,6 +480,7 @@ internal fun SleepManagerScreen(
             controller.onStrayFocus = { keepFocusOnPage(onlyIfLost = false) }
             onDispose { controller.onStrayFocus = null }
         }
+        val enterPage = { runCatching { pageFocus.requestFocus() }.getOrDefault(false) }
         val windowFocused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(windowFocused) {
             awaitFrame()
@@ -527,17 +540,19 @@ internal fun SleepManagerScreen(
                         }
                     when (subPage) {
                         SubPage.DEVICE_CHECK -> {
+                            val doneFocus = remember { FocusRequester() }
                             PageHeader(deviceCheckTitle(checkItems)) {
                                 QuietButton(
                                     stringResource(R.string.done),
                                     onClick = { subPage = null },
-                                    modifier = Modifier.testTag("device_check_done")
+                                    modifier = Modifier.focusRequester(doneFocus).testTag("device_check_done")
                                 )
                             }
                             ScrollPage(subPageScroll) {
                                 DeviceCheckPage(
                                     items = checkItems,
                                     sideBySide = pageWidth >= 680.dp,
+                                    header = doneFocus,
                                     onFix = ::fix
                                 )
                             }
@@ -888,6 +903,10 @@ internal fun SleepManagerScreen(
                                     ) {
                                         Column(
                                             Modifier
+                                                // From the options, back to the open category.
+                                                .onFocusEnter(setOf(FocusDirection.Left)) {
+                                                    focusMemory.request(shown.name)
+                                                }
                                                 .width(232.dp)
                                                 .controllerScroll(categoryScroll)
                                                 .fadingEdges(categoryScroll)
@@ -989,13 +1008,13 @@ internal fun SleepManagerScreen(
 
             if (sideMenu) {
                 Row(Modifier.fillMaxSize()) {
-                    SideNavigation(currentSection, focusable = focusSettled, ::showSection)
+                    SideNavigation(currentSection, focusable = focusSettled, ::showSection, enterPage)
                     page(Modifier.weight(1f))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     page(Modifier.weight(1f))
-                    BottomNavigation(currentSection, focusable = focusSettled, ::showSection)
+                    BottomNavigation(currentSection, focusable = focusSettled, ::showSection, enterPage)
                 }
             }
         }
@@ -1051,7 +1070,12 @@ private const val SOUND_SUFFIX = " sound"
 @Composable
 private fun PageHeader(title: String, action: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+        modifier = Modifier
+            .notEnteredSideways()
+            .returnsToPage(Key.DirectionDown)
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1063,7 +1087,7 @@ private fun PageHeader(title: String, action: @Composable () -> Unit = {}) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        action()
+        CompositionLocalProvider(LocalOnPage provides false, content = action)
     }
 }
 

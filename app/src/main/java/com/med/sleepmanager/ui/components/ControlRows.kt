@@ -34,11 +34,14 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.LocalController
+import com.med.sleepmanager.ui.controller.entersFirst
 import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.controller.hintWhileFocused
 import com.med.sleepmanager.ui.controller.returnTarget
@@ -310,8 +314,14 @@ internal fun StepperRow(
                         Key.DirectionRight -> 1
                         else -> return@onPreviewKeyEvent false
                     }
+                val possible = if (direction < 0) canDecrease else canIncrease
                 if (event.type == KeyEventType.KeyDown) {
-                    if (if (direction < 0) canDecrease else canIncrease) step(direction)
+                    // At the end, a new press leaves the row like on any other;
+                    // holding the button down to get there does not.
+                    if (!possible && event.nativeKeyEvent.repeatCount == 0) {
+                        return@onPreviewKeyEvent false
+                    }
+                    if (possible) step(direction)
                 }
                 true
             }
@@ -467,8 +477,10 @@ internal fun <T> SegmentedSelector(
     minHeight: Dp = 42.dp
 ) {
     val colors = MaterialTheme.colorScheme
+    val first = remember { FocusRequester() }
     Row(
         modifier = modifier
+            .entersFirst(first)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.surfaceContainerHighest)
             .padding(3.dp)
@@ -476,10 +488,11 @@ internal fun <T> SegmentedSelector(
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        segments.forEach { segment ->
+        segments.forEachIndexed { index, segment ->
             val chosen = segment.value == selected
             Box(
                 modifier = Modifier
+                    .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                     .weight(1f)
                     .fillMaxHeight()
                     .testTag(segment.tag)

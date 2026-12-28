@@ -11,6 +11,7 @@ import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.integration.ManagedApps
+import com.med.sleepmanager.rules.BatteryPercentRules
 import com.med.sleepmanager.rules.HeldWakeLock
 import com.med.sleepmanager.rules.SleepReportRules
 import java.util.concurrent.Executors
@@ -32,7 +33,9 @@ internal class SleepReportController(private val context: Context) {
             SleepReportRules.summary(
                 durationMs = session.durationMs,
                 deepSleepPercent = deepSleep,
-                drainPercent = session.drainPercent.takeUnless { session.chargedDuringSleep }
+                used =
+                    BatteryPercentRules.used(session.drainPercent, session.preciseDrainPercent)
+                        .takeUnless { session.chargedDuringSleep }
             )
         )
         if (!SleepReportRules.sleptBadly(deepSleep)) return

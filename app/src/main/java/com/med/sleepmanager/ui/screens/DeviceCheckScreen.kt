@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -41,6 +42,7 @@ import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.ProblemColor
 import com.med.sleepmanager.ui.components.SettingsCard
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.ownColumn
 import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackClick
@@ -157,6 +159,7 @@ internal fun deviceCheckTitle(items: List<DeviceCheckItem>): String {
 internal fun DeviceCheckPage(
     items: List<DeviceCheckItem>,
     sideBySide: Boolean,
+    header: FocusRequester,
     onFix: (DeviceCheckId) -> Unit
 ) {
     val groups = DeviceCheckGroup.entries.map { group -> group to items.filter { it.id.group == group } }
@@ -184,7 +187,9 @@ internal fun DeviceCheckPage(
         }
     if (sideBySide) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            groups.forEach { (group, groupItems) -> card(group, groupItems, Modifier.weight(1f)) }
+            groups.forEach { (group, groupItems) ->
+                card(group, groupItems, Modifier.weight(1f).ownColumn(header))
+            }
         }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

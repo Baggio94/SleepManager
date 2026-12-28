@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -50,12 +52,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.rules.BatteryPercentRules
 import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.ProblemColor
 import com.med.sleepmanager.ui.components.SmallButton
 import com.med.sleepmanager.ui.components.problemButtonColors
 import com.med.sleepmanager.ui.controller.ControllerHint
+import com.med.sleepmanager.ui.controller.entersFirst
 import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.controller.focusRingWhen
 import com.med.sleepmanager.ui.controller.hintWhileFocused
@@ -108,7 +112,9 @@ private fun BatteryTile(
             horizontalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             Text(
-                dashboard.currentPercent?.let { "$it%" } ?: stringResource(R.string.stats_dash),
+                dashboard.currentPercent
+                    ?.let { "${BatteryPercentRules.level(it, stats.currentPrecisePercent)}%" }
+                    ?: stringResource(R.string.stats_dash),
                 fontSize = 52.sp,
                 lineHeight = 56.sp,
                 letterSpacing = (-2).sp,
@@ -183,8 +189,7 @@ private fun KeyFigures(stats: BatterySleepStore.Stats, sideBySide: Boolean) {
                 when {
                     last == null -> stringResource(R.string.stats_no_sleep_yet)
                     last.chargedDuringSleep -> stringResource(R.string.stats_charging_during_sleep)
-                    last.drainPercent <= 0 -> stringResource(R.string.home_battery_under_one)
-                    else -> stringResource(R.string.home_battery_used, last.drainPercent)
+                    else -> batteryUsed(last)
                 }
             ),
             KeyFigure(
@@ -203,13 +208,16 @@ private fun KeyFigures(stats: BatterySleepStore.Stats, sideBySide: Boolean) {
             )
         )
     if (sideBySide) {
+        val first = remember { FocusRequester() }
         Row(
-            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            modifier = Modifier.entersFirst(first).fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            figures.forEach { figure ->
+            figures.forEachIndexed { index, figure ->
                 Column(
                     modifier = Modifier
+                        .testTag("stats_figure_$index")
+                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                         .weight(1f)
                         .fillMaxHeight()
                         .readable(TileShape)

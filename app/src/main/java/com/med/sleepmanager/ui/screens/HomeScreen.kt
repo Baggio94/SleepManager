@@ -28,9 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -43,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.rules.BatteryPercentRules
 import com.med.sleepmanager.rules.SleepReportRules
 import com.med.sleepmanager.rules.WirelessSetupRules
 import com.med.sleepmanager.ui.components.AttentionCard
@@ -53,6 +58,7 @@ import com.med.sleepmanager.ui.components.SettingsCard
 import com.med.sleepmanager.ui.components.ToggleRow
 import com.med.sleepmanager.ui.components.UpdateAvailableCard
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.onFocusEnter
 import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.state.HomeEnvironment
@@ -161,9 +167,11 @@ internal fun HomePage(
         }
 
         when (layout) {
-            HomeLayout.WIDE ->
+            HomeLayout.WIDE -> {
+                val first = remember { FocusRequester() }
                 Row(
                     modifier = Modifier
+                        .onFocusEnter(setOf(FocusDirection.Down)) { first.requestFocus() }
                         .heightIn(min = cardHeight.coerceAtLeast(0.dp))
                         .height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -172,10 +180,11 @@ internal fun HomePage(
                         lastSession,
                         sleptBadly,
                         onOpenStats,
-                        Modifier.width(290.dp).fillMaxHeight()
+                        Modifier.focusRequester(first).width(290.dp).fillMaxHeight()
                     )
                     options(Modifier.weight(1f).fillMaxHeight())
                 }
+            }
             HomeLayout.SHORT -> {
                 LastSleepBanner(lastSession, sleptBadly, onOpenStats)
                 options(Modifier)
@@ -221,7 +230,12 @@ private fun QuickOptions(
 ) {
     val wifi = uiState.manageWifiEnabled
     val bluetooth = uiState.manageBluetoothEnabled
-    SettingsCard(modifier.testTag("quick_options")) {
+    val first = remember { FocusRequester() }
+    SettingsCard(
+        modifier
+            .onFocusEnter(setOf(FocusDirection.Right)) { first.requestFocus() }
+            .testTag("quick_options")
+    ) {
         Text(
             stringResource(R.string.home_when_screen_off),
             modifier = Modifier.padding(start = 18.dp, top = 14.dp, end = 18.dp, bottom = 4.dp),
@@ -249,6 +263,7 @@ private fun QuickOptions(
                     ),
                 checked = wifi || bluetooth,
                 onCheckedChange = onWirelessChange,
+                modifier = Modifier.focusRequester(first).testTag("home_wireless"),
                 icon = R.drawable.ic_wifi
             )
             if (batterySaverSupported) {
@@ -287,7 +302,12 @@ private fun BlockerCard(
     onKeep: () -> Unit,
     modifier: Modifier
 ) {
-    SettingsCard(modifier.testTag("blocker_card")) {
+    val first = remember { FocusRequester() }
+    SettingsCard(
+        modifier
+            .onFocusEnter(setOf(FocusDirection.Right)) { first.requestFocus() }
+            .testTag("blocker_card")
+    ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -327,7 +347,7 @@ private fun BlockerCard(
                 MainButton(
                     text = stringResource(R.string.blocked_keep),
                     onClick = onKeep,
-                    modifier = Modifier.testTag("blocker_keep"),
+                    modifier = Modifier.focusRequester(first).testTag("blocker_keep"),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         contentColor = MaterialTheme.colorScheme.onSurface
@@ -561,8 +581,7 @@ private fun SleepFacts(session: BatterySleepStore.SleepSession, content: Color) 
                     session.startPercent,
                     session.endPercent
                 )
-            session.drainPercent <= 0 -> stringResource(R.string.home_battery_under_one)
-            else -> stringResource(R.string.home_battery_used, session.drainPercent)
+            else -> batteryUsed(session)
         }
     val openApp =
         session.openApp?.let { name ->
@@ -577,6 +596,15 @@ private fun SleepFacts(session: BatterySleepStore.SleepSession, content: Color) 
             color = content
         )
     }
+}
+
+@Composable
+internal fun batteryUsed(session: BatterySleepStore.SleepSession): String {
+    val used = BatteryPercentRules.used(session.drainPercent, session.preciseDrainPercent)
+    return stringResource(
+        if (used.lessThan) R.string.home_battery_used_under else R.string.home_battery_used,
+        used.value
+    )
 }
 
 /** Deep sleep, or the battery: then [lighterUpTo] is the level before charging. */
