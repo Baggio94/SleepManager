@@ -204,6 +204,8 @@
     <string name="home_no_sleep_text">Put the device to sleep as usual. The result shows here when you wake it.</string>
     <string name="home_battery_under_one" formatted="false">Less than 1% battery used</string>
     <string name="home_battery_used">%1$d%% battery used</string>
+    <string name="home_battery_charged">Battery from %1$d%% to %2$d%%</string>
+    <string name="home_battery_stayed">Battery stayed at %1$d%%</string>
     <string name="home_app_stayed_open">%1$s stayed open</string>
     <string name="home_app_closed">%1$s was closed: %2$s</string>
     <string name="home_problems_description">Open Device check to see how</string>
@@ -289,9 +291,9 @@
     <string name="periodic_sync_while_sleeping_description">For long breaks, with BasicSync only</string>
     <string name="advanced_sync_turn_on">Turn on BasicSync above first</string>
     <string name="advanced_sync_unavailable">Needs BasicSync 3.19 or newer</string>
-    <string name="delay_title">Wait before acting</string>
-    <string name="delay_description">Nothing happens if you wake it sooner</string>
-    <string name="delay_none">No wait</string>
+    <string name="delay_title">Delay before sleep</string>
+    <string name="delay_description">Cancelled if woken sooner</string>
+    <string name="delay_none">No delay</string>
     <string name="delay_seconds">%1$d s</string>
     <string name="delay_minutes">%1$d min</string>
     <string name="condition_battery">Only below a battery level</string>
@@ -413,7 +415,7 @@
     <string name="syncthing_choice_description">Two are installed. Only this one is stopped</string>
     <string name="clamshell_needs_protection">Turn on Closed-lid protection first</string>
     <string name="category_conditions_summary">%1$s, %2$s</string>
-    <string name="category_conditions_wait">%1$s wait</string>
+    <string name="category_conditions_wait">%1$s delay</string>
     <string name="category_conditions_none">no condition</string>
     <plurals name="category_conditions_count">
         <item quantity="one">%1$d condition</item>

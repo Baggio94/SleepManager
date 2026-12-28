@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -187,7 +188,7 @@ internal fun HomePage(
                     // Without a result there is nothing to fill a large card with.
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = if (lastSession?.deepSleepPercent == null) 0.dp else 300.dp)
+                        .heightIn(min = if (lastSession?.shownDeepSleep == null) 0.dp else 300.dp)
                 )
                 options(Modifier)
             }
@@ -358,6 +359,10 @@ internal fun heroColors(sleptBadly: Boolean): Pair<Color, Color> =
         else -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
     }
 
+/** Null when there is nothing to show. A sleep on the charger never needs the measurement. */
+private val BatterySleepStore.SleepSession.shownDeepSleep: Double?
+    get() = deepSleepPercent ?: if (chargedDuringSleep) 0.0 else null
+
 @Composable
 private fun LastSleepCard(
     session: BatterySleepStore.SleepSession?,
@@ -367,7 +372,7 @@ private fun LastSleepCard(
 ) {
     val (container, content) = heroColors(sleptBadly)
     val context = LocalContext.current
-    val deepSleep = session?.deepSleepPercent
+    val deepSleep = session?.shownDeepSleep
     Column(
         modifier = modifier
             .returnTarget("last_sleep")
@@ -430,12 +435,22 @@ private fun LastSleepCard(
             modifier = Modifier.padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (!session.chargedDuringSleep) DeepSleepBar(deepSleep.toFloat() / 100f, content)
+            if (session.chargedDuringSleep) {
+                SleepBar(
+                    fraction = session.endPercent / 100f,
+                    lighterUpTo =
+                        if (session.endPercent > session.startPercent) session.startPercent / 100f else 0f,
+                    content = content
+                )
+            } else {
+                SleepBar(fraction = deepSleep.toFloat() / 100f, content = content)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(session.startedAt, session.endedAt).forEach {
                     Text(
                         clockTime(context, it, session.endedAt),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         color = content.copy(alpha = 0.85f)
                     )
                 }
@@ -452,7 +467,7 @@ private fun LastSleepBanner(
     onOpenStats: () -> Unit
 ) {
     val (container, content) = heroColors(sleptBadly)
-    val deepSleep = session?.deepSleepPercent
+    val deepSleep = session?.shownDeepSleep
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -538,7 +553,14 @@ private fun NoSleepYet(content: Color) {
 private fun SleepFacts(session: BatterySleepStore.SleepSession, content: Color) {
     val battery =
         when {
-            session.chargedDuringSleep -> null
+            session.chargedDuringSleep && session.startPercent == session.endPercent ->
+                stringResource(R.string.home_battery_stayed, session.endPercent)
+            session.chargedDuringSleep ->
+                stringResource(
+                    R.string.home_battery_charged,
+                    session.startPercent,
+                    session.endPercent
+                )
             session.drainPercent <= 0 -> stringResource(R.string.home_battery_under_one)
             else -> stringResource(R.string.home_battery_used, session.drainPercent)
         }
@@ -557,8 +579,11 @@ private fun SleepFacts(session: BatterySleepStore.SleepSession, content: Color) 
     }
 }
 
+/** Deep sleep, or the battery: then [lighterUpTo] is the level before charging. */
 @Composable
-private fun DeepSleepBar(fraction: Float, content: Color) {
+private fun SleepBar(fraction: Float, content: Color, lighterUpTo: Float = 0f) {
+    val end = fraction.coerceIn(0f, 1f)
+    val start = lighterUpTo.coerceIn(0f, end)
     Box(
         Modifier
             .fillMaxWidth()
@@ -566,12 +591,18 @@ private fun DeepSleepBar(fraction: Float, content: Color) {
             .clip(CircleShape)
             .border(2.dp, content.copy(alpha = 0.55f), CircleShape)
     ) {
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .background(content.copy(alpha = 0.8f))
-        )
+        Row(Modifier.fillMaxSize()) {
+            listOf(start to 0.4f, end - start to 0.8f, 1f - end to 0f).forEach { (part, alpha) ->
+                if (part > 0f) {
+                    Box(
+                        Modifier
+                            .weight(part)
+                            .fillMaxHeight()
+                            .background(content.copy(alpha = alpha))
+                    )
+                }
+            }
+        }
     }
 }
 
