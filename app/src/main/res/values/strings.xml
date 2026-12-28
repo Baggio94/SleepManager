@@ -279,7 +279,7 @@
     <string name="battery_saver_setup_choose">Press + and open Downloads</string>
     <string name="battery_saver_setup_choose_text">Choose sleepmanager-battery-saver.sh.</string>
     <string name="battery_saver_setup_run">Press RUN, then go back</string>
-    <string name="battery_saver_setup_run_text">SleepManager checks that it worked.</string>
+    <string name="battery_saver_setup_run_text">Press it once: that page shows no result. SleepManager then checks that it worked.</string>
     <string name="battery_saver_setup_scope">The file only gives SleepManager this one permission.</string>
     <string name="battery_saver_setup_not_done">Not allowed yet. Choose the file, then press RUN.</string>
     <string name="battery_saver_setup_not_saved">The file could not be saved in Downloads. Free some space, then try again.</string>
