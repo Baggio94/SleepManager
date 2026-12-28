@@ -126,6 +126,12 @@ class BehaviorHistoryChartTest {
             BehaviorHistoryChart.PowerSummary.ON_BATTERY,
             result.powerDuring(HistorySpan(base + 41 * minute, base + 49 * minute))
         )
+        assertEquals(BehaviorHistoryChart.Coverage.PART, result.lidClosedDuring(standby))
+        assertEquals(
+            BehaviorHistoryChart.Coverage.WHOLE,
+            result.lidClosedDuring(HistorySpan(base + 15 * minute, base + 30 * minute))
+        )
+        assertEquals(BehaviorHistoryChart.Coverage.NONE, result.externalDisplayDuring(standby))
     }
 
     @Test fun blockedFalseWakesAreCountedInsideTheWindow() {
@@ -182,5 +188,56 @@ class BehaviorHistoryChartTest {
 
     @Test fun noRecordingsMeansAnEmptyChart() {
         assertTrue(chart(emptyList()).isEmpty)
+    }
+
+    @Test fun theOngoingPeriodKeepsItsLastLevelUntilNow() {
+        val sessions = BehaviorTimeline.build(
+            listOf(
+                observation(1, 0, BehaviorState.AWAKE, BehaviorEvent.START, percent = 80),
+                observation(2, 20, BehaviorState.AWAKE, BehaviorEvent.BATTERY, percent = 79)
+            ),
+            activeRunId = "run-1",
+            nowWallTimeMs = base + 90 * minute,
+            nowElapsedTimeMs = 90 * minute
+        )
+        val result = BehaviorHistoryChartBuilder.build(sessions, base, base + 90 * minute)
+
+        assertEquals(
+            HistoryBatteryPoint(base + 90 * minute, 79.0),
+            result.batteryLines.single().last()
+        )
+    }
+
+    private fun restart(
+        before: BehaviorState = BehaviorState.AWAKE,
+        after: BehaviorState = BehaviorState.AWAKE,
+        percentAfter: Int = 100,
+        powerAfter: Boolean = true,
+        minutes: Long = 30
+    ) = chart(listOf(
+        observation(1, 0, before, BehaviorEvent.START, percent = 99, power = true),
+        observation(2, 10, before, BehaviorEvent.BATTERY, percent = 100, power = true),
+        observation(3, 10 + minutes, after, BehaviorEvent.START, percentAfter, "run-2", powerAfter),
+        observation(4, 100 + minutes, after, BehaviorEvent.BATTERY, 90, "run-2", powerAfter)
+    ))
+
+    @Test fun aRestartWhileNothingChangedIsOnePeriod() {
+        val result = restart()
+
+        assertTrue(result.gaps.isEmpty())
+        assertEquals(1, result.activity.size)
+        assertEquals(1, result.batteryLines.size)
+        assertEquals(130 * minute, result.awakeMs)
+    }
+
+    @Test fun aRestartThatMayHideSomethingStaysAGap() {
+        val doubtful = listOf(
+            restart(percentAfter = 98),
+            restart(powerAfter = false),
+            restart(minutes = 61),
+            restart(before = BehaviorState.STANDBY, after = BehaviorState.STANDBY),
+            restart(before = BehaviorState.STANDBY)
+        )
+        doubtful.forEach { assertEquals(1, it.gaps.size) }
     }
 }

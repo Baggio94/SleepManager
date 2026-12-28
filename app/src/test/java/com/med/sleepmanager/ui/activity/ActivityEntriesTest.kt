@@ -1,0 +1,151 @@
+package com.med.sleepmanager.ui.activity
+
+import com.med.sleepmanager.data.EventHistoryStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ActivityEntriesTest {
+    private val minute = 60_000L
+
+    private fun entries(vararg events: Pair<Long, String>): List<ActivityEntry> =
+        ActivityEntries.from(
+            ActivityTimelineBuilder.build(
+                events.map { (at, message) -> EventHistoryStore.Event(at * minute, message) }
+            )
+        )
+
+    @Test
+    fun aSleepAndItsWakeAreOneEntry() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off · Bluetooth unchanged",
+                90L to "Wake → Wi-Fi restored to previous state · Bluetooth unchanged"
+            ).single()
+
+        assertEquals(ActivityEntryKind.SLEEP, entry.kind)
+        assertEquals(10L * minute, entry.startedAt)
+        assertEquals(90L * minute, entry.endedAt)
+        assertEquals("Wi-Fi turned off, restored on wake", entry.summary)
+        assertFalse(entry.problem)
+        assertEquals(
+            listOf("Wi-Fi turned off", "Bluetooth was already off", "Wi-Fi back on"),
+            entry.steps.map { it.text }
+        )
+    }
+
+    @Test
+    fun directAccessRestoresBothRadiosInOneEvent() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off · Bluetooth off · radio=PServer",
+                90L to "Wake → PServer radios restored"
+            ).single()
+
+        assertEquals("Wi-Fi and Bluetooth turned off, restored on wake", entry.summary)
+    }
+
+    @Test
+    fun aProblemReplacesTheSummary() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off",
+                45L to "Helper reconciliation → no acknowledgement after 3 attempts"
+            ).single()
+
+        assertTrue(entry.problem)
+        assertEquals(
+            "Wi-Fi or Bluetooth may still be off, check Android settings",
+            entry.summary
+        )
+    }
+
+    @Test
+    fun aFailedRestoreStillEndsTheSleep() {
+        val result =
+            entries(
+                10L to "Sleep → Wi-Fi off",
+                45L to "Helper reconciliation → no acknowledgement after 3 attempts",
+                120L to "Sleep → Wi-Fi off",
+                200L to "Wake → Wi-Fi restored to previous state"
+            )
+
+        assertEquals(listOf(200L * minute, 45L * minute), result.map { it.endedAt })
+        assertEquals(listOf(false, true), result.map { it.problem })
+    }
+
+    @Test
+    fun aSleepThatIsStillGoingOnHasNoEnd() {
+        val entry = entries(10L to "Sleep → Wi-Fi off").single()
+
+        assertNull(entry.endedAt)
+        assertEquals("Wi-Fi turned off", entry.summary)
+    }
+
+    @Test
+    fun twoSleepsStayApartNewestFirst() {
+        val result =
+            entries(
+                1L to "Sleep",
+                2L to "Wake",
+                3L to "Sleep → Wi-Fi off",
+                4L to "Wake → Wi-Fi restored to previous state"
+            )
+
+        assertEquals(listOf(3L * minute, 1L * minute), result.map { it.startedAt })
+        assertEquals("Nothing to turn off", result.last().summary)
+    }
+
+    @Test
+    fun aFalseWakeDoesNotCutTheSleepInTwo() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off",
+                30L to "Closed-lid false wake suppressed",
+                50L to "Sleep power disconnected → Battery Saver enabled",
+                90L to "Wake → Wi-Fi restored to previous state"
+            ).single()
+
+        assertEquals(90L * minute, entry.endedAt)
+    }
+
+    @Test
+    fun aLateResultJoinsTheLastWake() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off",
+                90L to "Wake → Wi-Fi restored to previous state",
+                91L to "Helper reconciliation → replay could not be sent",
+                92L to "Wake → BasicSync restored · RUNNING"
+            ).single()
+
+        assertEquals(90L * minute, entry.endedAt)
+        assertEquals("BasicSync restored", entry.steps.last().text)
+    }
+
+    @Test
+    fun otherEventsStandOnTheirOwn() {
+        val result =
+            entries(
+                1L to "SleepManager enabled",
+                2L to "Started after android.intent.action.MY_PACKAGE_REPLACED",
+                200L to "Wake → BasicSync restored · RUNNING"
+            )
+
+        assertEquals(
+            listOf(ActivityEntryKind.WAKE, ActivityEntryKind.OTHER, ActivityEntryKind.OTHER),
+            result.map { it.kind }
+        )
+        assertEquals("SleepManager was updated", result[1].summary)
+    }
+
+    @Test
+    fun aSkippedSleepSaysWhy() {
+        val entry = entries(10L to "Sleep skipped → device is charging").single()
+
+        assertEquals("Nothing changed: device is charging", entry.summary)
+        assertFalse(entry.problem)
+    }
+}

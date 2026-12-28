@@ -1,10 +1,7 @@
 package com.med.sleepmanager.ui.screens
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
@@ -15,9 +12,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -31,13 +33,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,8 +51,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.data.BatterySleepStore
@@ -69,28 +80,46 @@ import com.med.sleepmanager.rules.DeviceCheckId
 import com.med.sleepmanager.rules.DeviceCheckRules
 import com.med.sleepmanager.rules.FullScreenRules
 import com.med.sleepmanager.rules.SleepReportRules
-import com.med.sleepmanager.sync.ManagedSyncProviders
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
 import com.med.sleepmanager.ui.AppSection
+import com.med.sleepmanager.ui.components.AppMessageHost
+import com.med.sleepmanager.ui.components.AttentionCard
 import com.med.sleepmanager.ui.components.BottomNavigation
 import com.med.sleepmanager.ui.components.ClamshellOptionsCard
 import com.med.sleepmanager.ui.components.ControllerHints
+import com.med.sleepmanager.ui.components.LocalAppMessages
 import com.med.sleepmanager.ui.components.QuietButton
 import com.med.sleepmanager.ui.components.SideNavigation
-import com.med.sleepmanager.ui.components.SyncthingTargetDialog
+import com.med.sleepmanager.ui.components.SideNavigationWidth
+import com.med.sleepmanager.ui.components.fadingEdges
+import com.med.sleepmanager.ui.controller.ControllerHint
+import com.med.sleepmanager.ui.controller.FocusMemory
 import com.med.sleepmanager.ui.controller.LocalController
+import com.med.sleepmanager.ui.controller.LocalFocusMemory
+import com.med.sleepmanager.ui.controller.LocalFocusSettled
 import com.med.sleepmanager.ui.controller.controllerScroll
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.hintWhileFocused
 import com.med.sleepmanager.ui.feedbackChange
 import com.med.sleepmanager.ui.state.HomeEnvironment
 import com.med.sleepmanager.ui.state.SleepManagerUiState
+import com.med.sleepmanager.ui.state.UpdateFlow
 import com.med.sleepmanager.ui.titleRes
 import com.med.sleepmanager.update.UpdateCheckScheduler
 import com.med.sleepmanager.update.UpdateChecker
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.launch
+
+/** On a wide screen, the Sleep page shows its list and the open category together. */
+private class SleepPanes {
+    var sideBySide = false
+    var shown: SleepCategory? = null
+    var inOptions = false
+    var visits = 0
+}
 
 /** Pages opened from another page; B or Back returns to it. */
-internal enum class SubPage { DEVICE_CHECK, CLOSE_APPS }
+internal enum class SubPage { DEVICE_CHECK, INSTALL_HELPER, CLOSE_APPS, SETTINGS }
 
 private val isExpectedThorClamshell: Boolean by lazy {
     Build.MODEL.contains("thor", ignoreCase = true) ||
@@ -159,23 +188,28 @@ internal fun SleepManagerScreen(
     onUseSystemColorsChanged: (Boolean) -> Unit
 ) {
     val controller = LocalController.current
-    var showTargetDialog by remember { mutableStateOf(false) }
+    val messages = LocalAppMessages.current
     var currentSection by rememberSaveable {
         mutableStateOf(if (openUpdatesOnLaunch) AppSection.ABOUT else AppSection.HOME)
     }
     var subPage by rememberSaveable { mutableStateOf<SubPage?>(null) }
     var openCategory by rememberSaveable { mutableStateOf<SleepCategory?>(null) }
-    var aboutScrollTarget by remember {
-        mutableStateOf(if (openUpdatesOnLaunch) AboutScrollTarget.UPDATES else null)
-    }
-    var aboutScrollRequestId by remember { mutableIntStateOf(if (openUpdatesOnLaunch) 1 else 0) }
+    var scrollToUpdates by remember { mutableStateOf(openUpdatesOnLaunch) }
     // Options that are only read here and by the service.
     var localRevision by remember { mutableIntStateOf(0) }
 
     val scrollStates = AppSection.entries.associateWith { rememberScrollState() }
     val categoryScroll = rememberScrollState()
-    val subPageScroll = rememberScrollState()
-    val currentScrollState = scrollStates.getValue(currentSection)
+    // Every category opens at its top, and the list stays where it was.
+    val optionsScroll = rememberSaveable(openCategory, saver = ScrollState.Saver) { ScrollState(0) }
+    // Every inner page opens at its top.
+    val subPageScroll = rememberSaveable(subPage, saver = ScrollState.Saver) { ScrollState(0) }
+    val currentScrollState =
+        if (currentSection == AppSection.SLEEP && openCategory != null) {
+            optionsScroll
+        } else {
+            scrollStates.getValue(currentSection)
+        }
 
     // While a finger or fling is moving the page, keep showing the values
     // from when the gesture started; the 3-second live poll is applied as
@@ -209,16 +243,63 @@ internal fun SleepManagerScreen(
             lidExpected = isExpectedThorClamshell
         )
 
-    fun showSection(section: AppSection) {
+    val focusMemory = remember { FocusMemory() }
+    val panes = remember { SleepPanes() }
+    var paneVisits by remember { mutableIntStateOf(0) }
+
+    fun here(): Any = Triple(currentSection, subPage, openCategory)
+
+    fun goTo(section: AppSection) {
         subPage = null
         openCategory = null
         currentSection = section
     }
 
-    fun openAbout(target: AboutScrollTarget) {
-        showSection(AppSection.ABOUT)
-        aboutScrollTarget = target
-        aboutScrollRequestId++
+    /** From the menu: B then leads to the top of Home, not to an older link. */
+    fun showSection(section: AppSection) {
+        focusMemory.forgetAll()
+        goTo(section)
+    }
+
+    /** From a link on a page: B leads back to that link. */
+    fun followTo(section: AppSection) {
+        focusMemory.leave(here())
+        goTo(section)
+    }
+
+    fun open(page: SubPage) {
+        focusMemory.leave(here())
+        subPage = page
+    }
+
+    fun open(category: SleepCategory) {
+        focusMemory.leave(here())
+        openCategory = category
+        paneVisits++
+    }
+
+    val installUpdate by rememberUpdatedState(onInstallVerifiedUpdateRequested)
+    val refresh by rememberUpdatedState(onRefreshRequested)
+    val updateScope = rememberCoroutineScope()
+    val updateFlow = remember {
+        UpdateFlow(
+            context = context,
+            scope = updateScope,
+            onInstall = { installUpdate(it) },
+            onInstalled = messages::show,
+            onChanged = { refresh() }
+        )
+    }
+    val firstInstallerReturn = remember { liveState.installerReturnToken }
+    LaunchedEffect(liveState.installerReturnToken) {
+        if (liveState.installerReturnToken != firstInstallerReturn) updateFlow.onInstallerReturn()
+    }
+
+    fun changeAutomaticUpdateChecks(enabled: Boolean) {
+        onAutomaticUpdateChecksChange(enabled)
+        UpdateCheckScheduler.sync(context)
+        if (enabled) UpdateChecker.checkOnForegroundAsync(context, notify = true)
+        onRefreshRequested()
     }
 
     fun changeBatterySaver(enabled: Boolean) {
@@ -235,22 +316,27 @@ internal fun SleepManagerScreen(
         if (statusBarFixSupported) onRestoreFullScreenChange(true)
     }
 
+    val recommendedOn =
+        liveState.manageWifiEnabled &&
+            liveState.manageBluetoothEnabled &&
+            (!batterySaverSupported || liveState.manageBatterySaverEnabled) &&
+            (!environment.directRadioAvailable || liveState.pauseGameEnabled) &&
+            (!statusBarFixSupported || liveState.restoreFullScreenEnabled)
+
     fun fix(id: DeviceCheckId) {
         when (id) {
             DeviceCheckId.BATTERY -> onOpenBatteryOptimizationRequested()
             DeviceCheckId.NOTIFICATIONS -> onRequestUpdateNotificationPermissionRequested()
             DeviceCheckId.EXACT_ALARMS -> onRequestExactAlarmAccessRequested()
             DeviceCheckId.UNUSED_APP_RESTRICTIONS -> onOpenUnusedAppRestrictionsRequested()
-            DeviceCheckId.HELPER -> openAbout(AboutScrollTarget.HELPER)
+            DeviceCheckId.HELPER -> open(SubPage.INSTALL_HELPER)
             DeviceCheckId.HELPER_BACKGROUND -> onOpenHelperBatteryOptimizationRequested()
             DeviceCheckId.HELPER_WIFI -> onOpenHelperWifiControlSettingsRequested()
             DeviceCheckId.CLEANER -> {
                 val done = BackgroundCleaning.protectSelf(context)
-                Toast.makeText(
-                    context,
-                    if (done) R.string.check_cleaner_done else R.string.check_cleaner_failed,
-                    Toast.LENGTH_LONG
-                ).show()
+                messages.show(
+                    context.getString(if (done) R.string.check_cleaner_done else R.string.check_cleaner_failed)
+                )
                 onRefreshRequested()
             }
             DeviceCheckId.DURASPEED, DeviceCheckId.LID_SENSOR -> onOpenSystemSettingsRequested()
@@ -258,39 +344,39 @@ internal fun SleepManagerScreen(
         }
     }
 
-    if (showTargetDialog) {
-        SyncthingTargetDialog(
-            targets = environment.syncthingTargets,
-            selected = environment.selectedSyncthingTarget?.packageName,
-            onDismiss = { showTargetDialog = false },
-            onSelect = { target ->
-                val previous = SyncthingController.selectedTarget(context)?.packageName
+    fun selectSyncthing(target: SyncthingController.Target) {
+        val previous = SyncthingController.selectedTarget(context)?.packageName
+        if (previous == target.packageName) return
 
-                if (
-                    managerEnabled &&
-                    liveState.manageSyncthingEnabled &&
-                    previous != null &&
-                    previous != target.packageName
-                ) {
-                    val change = SleepCycleStore.connectorChange(context, SyncthingConnector.id)
-                    if (SyncthingConnector.restoreTargetPackage(change?.restoreToken) == previous) {
-                        onRestoreSyncthingRequested()
-                        SleepCycleStore.completeIfRestored(context)
-                    }
-                }
-
-                SyncthingController.select(context, target.packageName)
-                showTargetDialog = false
-                onRefreshRequested()
+        // The version that is no longer managed must not stay stopped.
+        if (managerEnabled && liveState.manageSyncthingEnabled && previous != null) {
+            val change = SleepCycleStore.connectorChange(context, SyncthingConnector.id)
+            if (SyncthingConnector.restoreTargetPackage(change?.restoreToken) == previous) {
+                onRestoreSyncthingRequested()
+                SleepCycleStore.completeIfRestored(context)
             }
-        )
+        }
+        SyncthingController.select(context, target.packageName)
+        onRefreshRequested()
     }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize()) {
+        val wideWindow = LocalConfiguration.current.screenWidthDp >= 600
+        AppMessageHost(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(1f)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                // Centered on the page, above the controller hints or the bottom menu.
+                .padding(
+                    start = if (wideWindow && environment.setupComplete) SideNavigationWidth else 0.dp,
+                    bottom = if (wideWindow) 40.dp else 72.dp
+                )
+        )
         if (!environment.setupComplete) {
             SetupScreen(
                 options = recommendedOptions(environment, batterySaverSupported, statusBarFixSupported),
@@ -311,9 +397,13 @@ internal fun SleepManagerScreen(
 
         BackHandler(enabled = subPage != null || openCategory != null || currentSection != AppSection.HOME) {
             when {
+                subPage == SubPage.INSTALL_HELPER -> subPage = SubPage.DEVICE_CHECK
                 subPage != null -> subPage = null
-                openCategory != null -> openCategory = null
-                else -> currentSection = AppSection.HOME
+                // Next to its list, a category is left before the page is.
+                currentSection == AppSection.SLEEP && controller.active && panes.inOptions &&
+                    focusMemory.request(panes.shown?.name) -> Unit
+                openCategory != null && !panes.sideBySide -> openCategory = null
+                else -> goTo(AppSection.HOME)
             }
         }
 
@@ -328,27 +418,109 @@ internal fun SleepManagerScreen(
         }
 
         val pageFocus = remember { FocusRequester() }
+        val optionsFocus = remember { FocusRequester() }
         val inputMode = LocalInputModeManager.current
-        LaunchedEffect(currentSection, subPage, openCategory, controller.active) {
-            if (!controller.active) return@LaunchedEffect
+        // When a page leaves, Android gives its focus to the first element it
+        // finds. The menu stays out of that until the new page has the focus.
+        val place = Triple(here(), paneVisits, controller.active)
+        var focusedPlace by remember { mutableStateOf<Any?>(null) }
+        val focusSettled = focusedPlace == place
+        LaunchedEffect(place) {
+            val opener = focusMemory.openerIn(here())
+            val entersOptions = panes.sideBySide && panes.visits != paneVisits
+            panes.visits = paneVisits
+            if (controller.active) {
+                awaitFrame()
+                inputMode.requestInputMode(InputMode.Keyboard)
+                focusMemory.recording = true
+                // Device check opens on what has to be fixed.
+                val start =
+                    opener ?: DeviceCheckRules.firstProblem(checkItems)?.name
+                        .takeIf { subPage == SubPage.DEVICE_CHECK }
+                if (!focusMemory.request(start)) {
+                    focusMemory.current = null
+                    runCatching { (if (entersOptions) optionsFocus else pageFocus).requestFocus() }
+                }
+            }
+            focusedPlace = place
+        }
+        SideEffect { focusMemory.recording = focusSettled }
+
+        // A button that goes away takes the focus with it. The page takes it
+        // back, or the next press would start from the menu.
+        val focusScope = rememberCoroutineScope()
+        val anyFocus = remember { booleanArrayOf(false) }
+        val settled by rememberUpdatedState(focusSettled)
+        fun keepFocusOnPage(onlyIfLost: Boolean = true) {
+            focusScope.launch {
+                awaitFrame()
+                if (!controller.active || !settled) return@launch
+                // On its way from the page to the menu, the focus is nowhere for
+                // a moment. By now it has arrived, and stays where it is.
+                if (onlyIfLost && anyFocus[0]) return@launch
+                inputMode.requestInputMode(InputMode.Keyboard)
+                if (!focusMemory.request(focusMemory.current)) {
+                    runCatching { pageFocus.requestFocus() }
+                }
+            }
+        }
+        DisposableEffect(controller) {
+            controller.onStrayFocus = { keepFocusOnPage(onlyIfLost = false) }
+            onDispose { controller.onStrayFocus = null }
+        }
+        val windowFocused = LocalWindowInfo.current.isWindowFocused
+        LaunchedEffect(windowFocused) {
             awaitFrame()
-            inputMode.requestInputMode(InputMode.Keyboard)
-            runCatching { pageFocus.requestFocus() }
+            if (windowFocused && !anyFocus[0]) keepFocusOnPage()
         }
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val sideMenu = maxWidth >= 600.dp
-            val pageWidth = if (sideMenu) maxWidth - 84.dp else maxWidth
-            val screenHeight = maxHeight
+        // The Helper page has done its job once the Helper is there.
+        LaunchedEffect(environment.helperInstalled) {
+            if (environment.helperInstalled && subPage == SubPage.INSTALL_HELPER) {
+                subPage = SubPage.DEVICE_CHECK
+            }
+        }
+
+        CompositionLocalProvider(
+            LocalFocusSettled provides focusSettled,
+            LocalFocusMemory provides focusMemory
+        ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .onFocusChanged {
+                    val lost = anyFocus[0] && !it.hasFocus
+                    anyFocus[0] = it.hasFocus
+                    if (lost) keepFocusOnPage()
+                }
+        ) {
+            // The page backgrounds go behind the system bars, the content does not.
+            val insets = WindowInsets.safeDrawing.asPaddingValues()
+            val direction = LocalLayoutDirection.current
+            val safeWidth =
+                maxWidth - insets.calculateStartPadding(direction) - insets.calculateEndPadding(direction)
+            val sideMenu = safeWidth >= 600.dp
+            val pageWidth = if (sideMenu) safeWidth - SideNavigationWidth else safeWidth
+            val screenHeight =
+                maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+            val pageInsets =
+                WindowInsets.safeDrawing.only(
+                    if (sideMenu) {
+                        WindowInsetsSides.End + WindowInsetsSides.Vertical
+                    } else {
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                    }
+                )
 
             val page: @Composable (Modifier) -> Unit = { modifier ->
                 Column(
                     modifier = modifier
+                        .windowInsetsPadding(pageInsets)
                         .padding(horizontal = if (sideMenu) 20.dp else 14.dp)
                         .focusRequester(pageFocus)
                         .focusGroup()
                 ) {
-                    val lastSession = batteryStats.lastSession
+                    val lastSession = batteryStats.sessionToShow
                     val blocker =
                         remember(lastSession, localRevision, liveState.pauseGameEnabled) {
                             blockerOf(context, lastSession, liveState.pauseGameEnabled, environment)
@@ -371,6 +543,39 @@ internal fun SleepManagerScreen(
                             }
                         }
 
+                        SubPage.INSTALL_HELPER -> {
+                            PageHeader(stringResource(R.string.helper_install_title)) {}
+                            ScrollPage(subPageScroll) {
+                                HelperInstallPage(
+                                    installerReturnToken = liveState.installerReturnToken,
+                                    onLater = { open(SubPage.DEVICE_CHECK) },
+                                    onInstallVerified = onInstallVerifiedUpdateRequested,
+                                    onStateChanged = onRefreshRequested
+                                )
+                            }
+                        }
+
+                        SubPage.SETTINGS -> {
+                            PageHeader(stringResource(R.string.settings)) {
+                                QuietButton(
+                                    stringResource(R.string.done),
+                                    onClick = { subPage = null },
+                                    modifier = Modifier.testTag("settings_done")
+                                )
+                            }
+                            ScrollPage(subPageScroll) {
+                                SettingsPage(
+                                    context = context,
+                                    automaticUpdateChecks = liveState.automaticUpdateChecks,
+                                    useSystemColors = useSystemColors,
+                                    onAutomaticUpdateChecksChange = ::changeAutomaticUpdateChecks,
+                                    onUseSystemColorsChange = onUseSystemColorsChanged,
+                                    onHideFromRecentsChange = onHideFromRecentsChange,
+                                    onOpenAppInfo = onOpenAppInfoRequested
+                                )
+                            }
+                        }
+
                         SubPage.CLOSE_APPS -> {
                             PageHeader(stringResource(R.string.close_apps)) {
                                 QuietButton(
@@ -386,7 +591,7 @@ internal fun SleepManagerScreen(
 
                         null -> when (currentSection) {
                             AppSection.HOME -> {
-                                PageHeader(homeTitle(liveState, blocker)) {
+                                PageHeader(homeTitle(liveState, blocker, environment)) {
                                     MasterSwitch(managerEnabled, pageWidth >= 560.dp) {
                                         onManagerEnabledChange(it)
                                         onRefreshRequested()
@@ -413,11 +618,11 @@ internal fun SleepManagerScreen(
                                         },
                                         onBatterySaverChange = ::changeBatterySaver,
                                         onPauseGameChange = onPauseGameChange,
-                                        onOpenSleepOptions = { showSection(AppSection.SLEEP) },
-                                        onOpenStats = { showSection(AppSection.STATS) },
-                                        onOpenDeviceCheck = { subPage = SubPage.DEVICE_CHECK },
-                                        onOpenUpdates = { openAbout(AboutScrollTarget.UPDATES) },
-                                        onOpenReleaseNotes = onOpenExternalUrlRequested,
+                                        onOpenSleepOptions = { followTo(AppSection.SLEEP) },
+                                        onOpenStats = { followTo(AppSection.STATS) },
+                                        onOpenDeviceCheck = { open(SubPage.DEVICE_CHECK) },
+                                        updateFlow = updateFlow,
+                                        onOpenUrl = onOpenExternalUrlRequested,
                                         onForgetPendingRestore = {
                                             HelperController.forgetPendingState(context)
                                             SleepCycleStore.clear(context)
@@ -465,10 +670,13 @@ internal fun SleepManagerScreen(
                                             manageBluetooth = liveState.manageBluetoothEnabled,
                                             batterySaverSupported = batterySaverSupported,
                                             manageBatterySaver = liveState.manageBatterySaverEnabled,
+                                            wifiOn = liveState.currentWifiState,
+                                            bluetoothOn = liveState.currentBluetoothState,
+                                            batterySaverOn = liveState.currentBatterySaverState,
                                             onWifiChange = onManageWifiChange,
                                             onBluetoothChange = onManageBluetoothChange,
                                             onBatterySaverChange = ::changeBatterySaver,
-                                            onOpenDeviceCheck = { subPage = SubPage.DEVICE_CHECK }
+                                            onOpenDeviceCheck = { open(SubPage.DEVICE_CHECK) }
                                         )
 
                                         SleepCategory.RUNNING_GAME -> {
@@ -493,7 +701,7 @@ internal fun SleepManagerScreen(
                                                     AppPreferences.setProtectOpenAppFromCleaning(context, it)
                                                     localRevision++
                                                 },
-                                                onChooseApps = { subPage = SubPage.CLOSE_APPS }
+                                                onChooseApps = { open(SubPage.CLOSE_APPS) }
                                             )
                                         }
 
@@ -538,11 +746,12 @@ internal fun SleepManagerScreen(
                                                 onRestoreSyncthingRequested = onRestoreSyncthingRequested,
                                                 onRestoreJamesDspRequested = onRestoreJamesDspRequested,
                                                 onRestoreBasicSyncRequested = onRestoreBasicSyncRequested,
-                                                onShowSyncthingTargetDialog = { showTargetDialog = true }
+                                                onSelectSyncthing = ::selectSyncthing
                                             )
-                                            if (category == SleepCategory.SAVE_SYNC) {
+                                            if (category == SleepCategory.SAVE_SYNC && environment.basicSyncInstalled) {
                                                 SaveSyncTiming(
-                                                    available = ManagedSyncProviders.completionReady(context),
+                                                    basicSyncManaged = liveState.manageBasicSyncEnabled,
+                                                    basicSyncRecent = environment.basicSyncSyncCounters,
                                                     syncAroundSleep = liveState.syncThenStopOnSleepWake,
                                                     syncWhileSleeping = liveState.periodicSyncWhileSleeping,
                                                     onSyncAroundSleepChange = {
@@ -588,23 +797,15 @@ internal fun SleepManagerScreen(
                                                         onClosedLidPowerSleepsChange
                                                 )
                                             } else {
-                                                InfoCard(
+                                                AttentionCard(
                                                     title = stringResource(R.string.clamshell_lid_sensor_unavailable),
-                                                    text = stringResource(
-                                                        R.string.clamshell_lid_sensor_unavailable_description
-                                                    ),
-                                                    actionLabel = stringResource(R.string.check_open_settings),
-                                                    onAction = onOpenSystemSettingsRequested
+                                                    text = stringResource(R.string.check_lid_problem),
+                                                    onClick = onOpenSystemSettingsRequested
                                                 )
                                             }
 
                                         SleepCategory.CONDITIONS -> ConditionOptions(
-                                            delayMs =
-                                                if (liveState.customDelayEnabled) {
-                                                    liveState.customDelayMs
-                                                } else {
-                                                    liveState.sleepGraceMs
-                                                },
+                                            delayMs = liveState.sleepDelayMs,
                                             batteryConditionEnabled = liveState.batteryConditionEnabled,
                                             batteryBelowPercent = liveState.batteryBelowPercent,
                                             notChargingOnly = liveState.notChargingOnly,
@@ -612,6 +813,9 @@ internal fun SleepManagerScreen(
                                             scheduleEnabled = liveState.scheduleEnabled,
                                             scheduleStartMinutes = liveState.scheduleStartMinutes,
                                             scheduleEndMinutes = liveState.scheduleEndMinutes,
+                                            batteryPercent = batteryDashboard.currentPercent,
+                                            charging = batteryDashboard.currentCharging,
+                                            batterySaverOn = liveState.currentBatterySaverState,
                                             onDelayChange = { delay ->
                                                 if (delay < SleepDelays.FIRST_ALARM_DELAY_MS) {
                                                     onCustomDelayEnabledChange(false)
@@ -645,9 +849,13 @@ internal fun SleepManagerScreen(
 
                                 val opened = openCategory?.takeIf { it in categories }
                                 val twoPanes = pageWidth >= 620.dp
+                                SideEffect {
+                                    panes.sideBySide = twoPanes
+                                    panes.shown = opened ?: categories.first()
+                                }
                                 PageHeader(
                                     if (!twoPanes && opened != null) {
-                                        stringResource(opened.title)
+                                        opened.title(batterySaverSupported)
                                     } else {
                                         stringResource(R.string.sleep_page_title)
                                     }
@@ -655,20 +863,14 @@ internal fun SleepManagerScreen(
                                     if (twoPanes || opened == null) {
                                         QuietButton(
                                             stringResource(
-                                                if (pageWidth >= 480.dp) {
-                                                    R.string.setup_use_recommended
-                                                } else {
-                                                    R.string.setup_use_recommended_short
+                                                when {
+                                                    recommendedOn -> R.string.setup_recommended_on
+                                                    pageWidth >= 480.dp -> R.string.setup_use_recommended
+                                                    else -> R.string.setup_use_recommended_short
                                                 }
                                             ),
-                                            onClick = {
-                                                applyRecommended()
-                                                Toast.makeText(
-                                                    context,
-                                                    R.string.recommended_applied,
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
+                                            onClick = ::applyRecommended,
+                                            modifier = Modifier.testTag("sleep_use_recommended")
                                         )
                                     } else {
                                         QuietButton(
@@ -688,16 +890,27 @@ internal fun SleepManagerScreen(
                                             Modifier
                                                 .width(232.dp)
                                                 .controllerScroll(categoryScroll)
+                                                .fadingEdges(categoryScroll)
                                                 .verticalScroll(categoryScroll)
                                                 .padding(bottom = 12.dp)
                                         ) {
-                                            SleepCategoryList(categories, shown) { openCategory = it }
+                                            SleepCategoryList(
+                                                categories,
+                                                shown,
+                                                liveState,
+                                                environment,
+                                                batterySaverSupported
+                                            ) { open(it) }
                                         }
                                         Column(
                                             Modifier
                                                 .weight(1f)
                                                 .testTag("main_list")
+                                                .focusRequester(optionsFocus)
+                                                .onFocusChanged { panes.inOptions = it.hasFocus }
+                                                .focusGroup()
                                                 .controllerScroll(currentScrollState)
+                                                .fadingEdges(currentScrollState)
                                                 .verticalScroll(currentScrollState)
                                                 .padding(bottom = 12.dp),
                                             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -708,7 +921,13 @@ internal fun SleepManagerScreen(
                                 } else {
                                     ScrollPage(currentScrollState) {
                                         if (opened == null) {
-                                            SleepCategoryList(categories, null) { openCategory = it }
+                                            SleepCategoryList(
+                                                categories,
+                                                null,
+                                                liveState,
+                                                environment,
+                                                batterySaverSupported
+                                            ) { open(it) }
                                         } else {
                                             content(opened)
                                         }
@@ -719,8 +938,11 @@ internal fun SleepManagerScreen(
                             AppSection.STATS -> {
                                 PageHeader(stringResource(currentSection.titleRes))
                                 ScrollPage(currentScrollState) {
-                                    BatteryDashboardCard(dashboard = batteryDashboard, stats = batteryStats)
-                                    BatteryStatsPage(stats = batteryStats)
+                                    BatteryStatsPage(
+                                        dashboard = batteryDashboard,
+                                        stats = batteryStats,
+                                        width = pageWidth
+                                    )
                                 }
                             }
 
@@ -736,7 +958,8 @@ internal fun SleepManagerScreen(
                                         context = context,
                                         refreshToken =
                                             liveState.activityRefreshToken +
-                                                liveState.activityLogRefreshToken
+                                                liveState.activityLogRefreshToken,
+                                        wide = pageWidth >= 560.dp
                                     )
                                 }
                             }
@@ -746,34 +969,15 @@ internal fun SleepManagerScreen(
                                 ScrollPage(currentScrollState) {
                                     AboutPage(
                                         context = context,
-                                        backgroundReliability = liveState.currentBackgroundReliability,
-                                        automaticUpdateChecks = liveState.automaticUpdateChecks,
-                                        notificationsAllowed = environment.updateNotificationsAllowed,
-                                        useSystemColors = useSystemColors,
-                                        onUseSystemColorsChange = onUseSystemColorsChanged,
-                                        onOpenDeviceCheck = { subPage = SubPage.DEVICE_CHECK },
-                                        onAutomaticUpdateChecksChange = { enabled ->
-                                            onAutomaticUpdateChecksChange(enabled)
-                                            UpdateCheckScheduler.sync(context)
-                                            if (enabled) {
-                                                UpdateChecker.checkOnForegroundAsync(context, notify = true)
-                                            }
-                                            onRefreshRequested()
-                                        },
-                                        onRequestNotificationPermission =
-                                            onRequestUpdateNotificationPermissionRequested,
+                                        environment = environment,
+                                        problems = DeviceCheckRules.problems(checkItems),
+                                        updateFlow = updateFlow,
+                                        onOpenSettings = { open(SubPage.SETTINGS) },
+                                        onOpenDeviceCheck = { open(SubPage.DEVICE_CHECK) },
                                         onOpenExternalUrl = onOpenExternalUrlRequested,
-                                        onOpenAppInfo = onOpenAppInfoRequested,
-                                        onOpenBatteryOptimization = onOpenBatteryOptimizationRequested,
-                                        onHideFromRecentsChange = onHideFromRecentsChange,
-                                        onOpenUnusedAppRestrictions = onOpenUnusedAppRestrictionsRequested,
-                                        onInstallVerifiedUpdate = onInstallVerifiedUpdateRequested,
-                                        installerReturnToken = liveState.installerReturnToken,
                                         onUpdateStateChanged = onRefreshRequested,
-                                        showCompatibilityHelper = !environment.directRadioAvailable,
-                                        scrollTarget = aboutScrollTarget,
-                                        scrollRequestId = aboutScrollRequestId,
-                                        onScrollTargetConsumed = { aboutScrollTarget = null }
+                                        scrollToUpdates = scrollToUpdates,
+                                        onScrolledToUpdates = { scrollToUpdates = false }
                                     )
                                 }
                             }
@@ -785,24 +989,30 @@ internal fun SleepManagerScreen(
 
             if (sideMenu) {
                 Row(Modifier.fillMaxSize()) {
-                    SideNavigation(currentSection, ::showSection)
+                    SideNavigation(currentSection, focusable = focusSettled, ::showSection)
                     page(Modifier.weight(1f))
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
                     page(Modifier.weight(1f))
-                    BottomNavigation(currentSection, ::showSection)
+                    BottomNavigation(currentSection, focusable = focusSettled, ::showSection)
                 }
             }
+        }
         }
     }
     }
 }
 
 @Composable
-private fun homeTitle(uiState: SleepManagerUiState, blocker: SleepBlocker?): String =
+private fun homeTitle(
+    uiState: SleepManagerUiState,
+    blocker: SleepBlocker?,
+    environment: HomeEnvironment
+): String =
     when {
         !uiState.managerEnabled -> stringResource(R.string.status_off_title)
+        wirelessSetupNeeded(uiState, environment) -> stringResource(R.string.home_setup_not_finished)
         blocker != null -> stringResource(R.string.blocked_title, blocker.name)
         else -> stringResource(R.string.home_ready)
     }
@@ -841,7 +1051,7 @@ private const val SOUND_SUFFIX = " sound"
 @Composable
 private fun PageHeader(title: String, action: @Composable () -> Unit = {}) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -869,6 +1079,7 @@ private fun ColumnScope.ScrollPage(
                 .fillMaxSize()
                 .testTag("main_list")
                 .controllerScroll(state)
+                .fadingEdges(state)
                 .verticalScroll(state)
                 .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -884,6 +1095,7 @@ private fun MasterSwitch(enabled: Boolean, showLabel: Boolean, onChange: (Boolea
     Row(
         modifier = Modifier
             .focusRing(CircleShape)
+            .hintWhileFocused(if (enabled) ControllerHint.TURN_OFF else ControllerHint.TURN_ON)
             .clip(CircleShape)
             .toggleable(
                 value = enabled,

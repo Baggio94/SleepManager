@@ -7,19 +7,27 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -32,6 +40,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -45,16 +54,129 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.LocalController
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.hintWhileFocused
+import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackChange
 import com.med.sleepmanager.ui.feedbackClick
 
+internal val CardShape = RoundedCornerShape(22.dp)
 private val RowShape = RoundedCornerShape(16.dp)
+private val SegmentShape = RoundedCornerShape(11.dp)
 private val RowMargin = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+private val NoMargin = PaddingValues(0.dp)
+
+/** A row that is a card of its own takes the shape and the room of the card. */
+private fun rowShape(whole: Boolean) = if (whole) CardShape else RowShape
+
+private fun rowMargin(whole: Boolean) = if (whole) NoMargin else RowMargin
+
+private fun rowPadding(whole: Boolean) =
+    if (whole) {
+        PaddingValues(horizontal = 18.dp, vertical = 11.dp)
+    } else {
+        PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+    }
+
+/** One option per card. What depends on the option goes below it, in the same card. */
+@Composable
+internal fun ToggleCard(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    enabled: Boolean = true,
+    status: LiveStatus? = null,
+    content: (@Composable () -> Unit)? = null
+) {
+    SettingsCard(modifier) {
+        ToggleRow(
+            title = title,
+            subtitle = subtitle,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (content == null) Modifier else Modifier.padding(top = 4.dp),
+            icon = icon,
+            enabled = enabled,
+            status = status,
+            whole = content == null
+        )
+        if (content != null) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            )
+            content()
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+/** A card that opens another page. */
+@Composable
+internal fun LinkCard(
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    /** Leaves the app: a page of Android or a web site. */
+    external: Boolean = false,
+    returnKey: String = title
+) {
+    SettingsCard(modifier) {
+        LinkRow(
+            title = title,
+            subtitle = subtitle,
+            onClick = onClick,
+            icon = icon,
+            whole = true,
+            external = external,
+            returnKey = returnKey
+        )
+    }
+}
+
+/** A card that does something at once. The whole card is the button. */
+@Composable
+internal fun ActionCard(
+    title: String,
+    subtitle: String,
+    action: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null
+) {
+    SettingsCard(modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRing(CardShape)
+                .clip(CardShape)
+                .clickable(role = Role.Button, onClick = feedbackClick(onClick))
+                .heightIn(min = 64.dp)
+                .padding(rowPadding(whole = true)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            if (icon != null) RowIcon(icon, true)
+            RowText(title, subtitle, true, Modifier.weight(1f))
+            Text(
+                action,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
 
 /** One option: the whole row reacts to a finger and to the A button. */
 @Composable
@@ -65,28 +187,31 @@ internal fun ToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    status: LiveStatus? = null,
+    whole: Boolean = false
 ) {
     val description = stringResource(R.string.toggle_content_description, title)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(RowMargin)
-            .focusRing(RowShape)
-            .clip(RowShape)
+            .padding(rowMargin(whole))
+            .focusRing(rowShape(whole))
+            .hintWhileFocused(if (checked) ControllerHint.TURN_OFF else ControllerHint.TURN_ON)
+            .clip(rowShape(whole))
             .toggleable(
                 value = checked,
                 enabled = enabled,
                 role = Role.Switch,
                 onValueChange = feedbackChange(onCheckedChange)
             )
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .heightIn(min = if (whole) 64.dp else 56.dp)
+            .padding(rowPadding(whole)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (icon != null) RowIcon(icon, enabled)
-        RowText(title, subtitle, enabled, Modifier.weight(1f))
+        RowText(title, subtitle, enabled, Modifier.weight(1f), status)
         Switch(
             checked = checked,
             onCheckedChange = null,
@@ -104,17 +229,21 @@ internal fun LinkRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
-    emphasized: Boolean = false
+    emphasized: Boolean = false,
+    whole: Boolean = false,
+    external: Boolean = false,
+    returnKey: String = title
 ) {
     Row(
         modifier = modifier
+            .returnTarget(returnKey)
             .fillMaxWidth()
-            .padding(RowMargin)
-            .focusRing(RowShape)
-            .clip(RowShape)
+            .padding(rowMargin(whole))
+            .focusRing(rowShape(whole))
+            .clip(rowShape(whole))
             .clickable(role = Role.Button, onClick = feedbackClick(onClick))
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .heightIn(min = if (whole) 64.dp else 48.dp)
+            .padding(rowPadding(whole)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -131,7 +260,7 @@ internal fun LinkRow(
             RowText(title, subtitle, true, Modifier.weight(1f))
         }
         Icon(
-            painterResource(R.drawable.ic_chevron),
+            painterResource(if (external) R.drawable.ic_external else R.drawable.ic_chevron),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
             tint = MaterialTheme.colorScheme.primary
@@ -152,7 +281,8 @@ internal fun StepperRow(
     canIncrease: Boolean,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    tag: String = "stepper"
+    tag: String = "stepper",
+    whole: Boolean = false
 ) {
     val controller = LocalController.current
     val step = feedbackChange(onStep)
@@ -164,8 +294,8 @@ internal fun StepperRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(RowMargin)
-            .focusRing(RowShape)
+            .padding(rowMargin(whole))
+            .focusRing(rowShape(whole))
             .onFocusChanged {
                 if (it.isFocused) {
                     controller.hint = ControllerHint.ADJUST
@@ -186,8 +316,13 @@ internal fun StepperRow(
                 true
             }
             .focusable()
-            .heightIn(min = 56.dp)
-            .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            .heightIn(min = if (whole) 64.dp else 56.dp)
+            .padding(
+                start = if (whole) 18.dp else 12.dp,
+                end = if (whole) 12.dp else 6.dp,
+                top = if (whole) 9.dp else 5.dp,
+                bottom = if (whole) 9.dp else 5.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -261,22 +396,114 @@ private fun RowText(
     title: String,
     subtitle: String?,
     enabled: Boolean,
-    modifier: Modifier
+    modifier: Modifier,
+    status: LiveStatus? = null
 ) {
     val alpha = if (enabled) 1f else 0.55f
     Column(modifier) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
-        )
+        TitleWithStatus(status) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+            )
+        }
         if (subtitle != null) {
             Text(
                 subtitle,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
             )
+        }
+    }
+}
+
+/** The state follows the title, or goes below it when there is no room. */
+@Composable
+internal fun TitleWithStatus(status: LiveStatus?, title: @Composable () -> Unit) {
+    if (status == null) {
+        title()
+    } else {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            title()
+            LiveStateLabel(status)
+        }
+    }
+}
+
+/** A small button that does something at once, next to the text it is about. */
+@Composable
+internal fun SmallButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    colors: ButtonColors = ButtonDefaults.buttonColors()
+) {
+    Box(modifier.focusRing(CircleShape).padding(5.dp)) {
+        Button(onClick = feedbackClick(onClick), colors = colors) {
+            Text(text, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+internal class Segment<T>(
+    val value: T,
+    val label: String,
+    val tag: String,
+    val description: String = label
+)
+
+/** One choice among a few, all visible at once. */
+@Composable
+internal fun <T> SegmentedSelector(
+    segments: List<Segment<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 42.dp
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceContainerHighest)
+            .padding(3.dp)
+            .height(IntrinsicSize.Min)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        segments.forEach { segment ->
+            val chosen = segment.value == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag(segment.tag)
+                    .focusRing(SegmentShape, separated = chosen)
+                    .clip(SegmentShape)
+                    .background(if (chosen) colors.primary else Color.Transparent)
+                    .selectable(
+                        selected = chosen,
+                        role = Role.RadioButton,
+                        onClick = feedbackClick { onSelect(segment.value) }
+                    )
+                    .semantics { contentDescription = segment.description }
+                    .heightIn(min = minHeight)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    segment.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (chosen) colors.onPrimary else colors.onSurface,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

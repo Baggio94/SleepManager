@@ -7,6 +7,23 @@ import org.junit.Test
 
 class ActivityTimelineBuilderTest {
     @Test
+    fun tellsAnUpdateFromADeviceBoot() {
+        fun text(action: String) =
+            ActivityTimelineBuilder.build(
+                listOf(EventHistoryStore.Event(timestamp = 1L, message = "Started after $action"))
+            ).single().steps.single().text
+
+        assertEquals(
+            "SleepManager was updated",
+            text("android.intent.action.MY_PACKAGE_REPLACED")
+        )
+        assertEquals(
+            "SleepManager started with the device",
+            text("android.intent.action.BOOT_COMPLETED")
+        )
+    }
+
+    @Test
     fun groupsSleepAndWakeAndKeepsStepsChronological() {
         val groups =
             ActivityTimelineBuilder.build(
@@ -36,8 +53,8 @@ class ActivityTimelineBuilderTest {
         assertEquals(
             listOf(
                 "BasicSync restored",
-                "Wi-Fi restored",
-                "Bluetooth restored"
+                "Wi-Fi back on",
+                "Bluetooth back on"
             ),
             groups[0].steps.map { it.text }
         )
@@ -75,11 +92,11 @@ class ActivityTimelineBuilderTest {
             groups.map { it.kind }
         )
         assertEquals(
-            listOf("Eden audio resumed", "Full screen restored", "Deep sleep 99% of 13h 25m, 1% battery used", "Battery Saver disabled", "Wi-Fi and Bluetooth restored"),
+            listOf("Eden audio resumed", "Full screen restored", "Deep sleep 99% of 13h 25m, 1% battery used", "Battery Saver turned off again", "Wi-Fi and Bluetooth back as before"),
             groups[0].steps.map { it.text }
         )
         assertEquals(
-            listOf("Battery Saver enabled", "Eden audio paused"),
+            listOf("Battery Saver turned on", "Eden audio paused"),
             groups[1].steps.map { it.text }
         )
     }
@@ -89,7 +106,7 @@ class ActivityTimelineBuilderTest {
         val group =
             ActivityTimelineBuilder.build(listOf(EventHistoryStore.Event(100L, "Wake"))).single()
         assertEquals(ActivityTimelineKind.WAKE, group.kind)
-        assertEquals(listOf("No changes needed"), group.steps.map { it.text })
+        assertEquals(listOf("Nothing to turn back on"), group.steps.map { it.text })
     }
 
     @Test
@@ -160,8 +177,8 @@ class ActivityTimelineBuilderTest {
 
         assertEquals(
             listOf(
-                "Wi-Fi already in the right state",
-                "Bluetooth already in the right state",
+                "Wi-Fi was already off",
+                "Bluetooth was already off",
                 "Wi-Fi and Bluetooth could not be changed"
             ),
             groups.single().steps.map { it.text }
@@ -214,14 +231,10 @@ class ActivityTimelineBuilderTest {
                 )
             )
 
-        assertEquals(ActivityTimelineKind.RECOVERY, groups.single().kind)
-        assertTrue(
-            groups.single().steps.map { it.text }.containsAll(
-                listOf(
-                    "Radio restoration retried",
-                    "Radio restoration could not be confirmed"
-                )
-            )
+        assertEquals(ActivityTimelineKind.WAKE, groups.single().kind)
+        assertEquals(
+            listOf("Wi-Fi or Bluetooth may still be off, check Android settings"),
+            groups.single().steps.map { it.text }
         )
     }
     @Test
@@ -283,14 +296,11 @@ class ActivityTimelineBuilderTest {
     }
 
     @Test
-    fun trimCallbackIsNotPresentedAsLowMemory() {
+    fun onlyRealMemoryShortageIsShown() {
         val groups =
             ActivityTimelineBuilder.build(
                 listOf(
-                    EventHistoryStore.Event(
-                        100L,
-                        "Memory trim → onTrimMemory level=15"
-                    ),
+                    EventHistoryStore.Event(100L, "Memory trim → onTrimMemory level=15"),
                     EventHistoryStore.Event(
                         200L,
                         "Memory pressure → Android lowMemory=true · onLowMemory"
@@ -298,14 +308,65 @@ class ActivityTimelineBuilderTest {
                 )
             )
 
-        assertEquals(1, groups.size)
+        assertEquals(
+            listOf("Android was low on memory"),
+            groups.single().steps.map { it.text }
+        )
+    }
+
+    @Test
+    fun sleepSaysWhyWirelessWasLeftAlone() {
+        val groups =
+            ActivityTimelineBuilder.build(
+                listOf(
+                    EventHistoryStore.Event(
+                        100L,
+                        "Sleep → wireless setup incomplete · Wi-Fi and Bluetooth"
+                    ),
+                    EventHistoryStore.Event(101L, "Sleep")
+                )
+            )
+
+        assertEquals(ActivityTimelineKind.SLEEP, groups.single().kind)
         assertEquals(
             listOf(
-                "Android requested memory trim · level 15",
-                "Android reported low memory"
+                "Wi-Fi and Bluetooth left unchanged: setup not finished, see Device check"
             ),
             groups.single().steps.map { it.text }
         )
     }
 
+    @Test
+    fun aRetriedRestoreIsOnlyShownWhenItFails() {
+        val retry =
+            EventHistoryStore.Event(
+                100L,
+                "Helper reconciliation → replayed cycle 42 attempt 2"
+            )
+
+        val restored =
+            ActivityTimelineBuilder.build(
+                listOf(
+                    retry,
+                    EventHistoryStore.Event(101L, "Wake → Wi-Fi restored to previous state")
+                )
+            )
+        assertEquals(ActivityTimelineKind.WAKE, restored.single().kind)
+        assertEquals(listOf("Wi-Fi back on"), restored.single().steps.map { it.text })
+
+        val failed =
+            ActivityTimelineBuilder.build(
+                listOf(
+                    retry,
+                    EventHistoryStore.Event(
+                        101L,
+                        "Helper reconciliation → no acknowledgement after 3 attempts"
+                    )
+                )
+            )
+        assertEquals(
+            listOf("Wi-Fi or Bluetooth may still be off, check Android settings"),
+            failed.single().steps.map { it.text }
+        )
+    }
 }

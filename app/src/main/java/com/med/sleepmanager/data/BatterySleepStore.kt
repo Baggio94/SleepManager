@@ -8,9 +8,10 @@ import android.os.SystemClock
 import com.med.sleepmanager.device.SysfsAccessCache
 import com.med.sleepmanager.rules.BatteryCapacityPolicy
 import com.med.sleepmanager.rules.BatteryCapacitySelection
+import com.med.sleepmanager.rules.LastSleepRules
+import kotlin.math.max
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.max
 
 /**
  * Persists lightweight battery measurements for screen-off sleep sessions.
@@ -149,6 +150,8 @@ object BatterySleepStore {
         val estimatedCapacityMah: Double?,
         val batteryHealthPercent: Double?,
         val lastSession: SleepSession?,
+        /** The sleep Home talks about: the latest one that says something. */
+        val sessionToShow: SleepSession?,
         val averageDrainPerHour: Double?,
         val averageDrainMahPerHour: Double?,
         val averageDeepSleepPercent: Double?,
@@ -272,6 +275,9 @@ object BatterySleepStore {
         val next = if (current == Int.MAX_VALUE) current else current + 1
         p.edit().putInt(KEY_FALSE_WAKE_COUNT, next).commit()
     }
+
+    fun sessionActive(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ACTIVE, false)
 
     fun finishSession(context: Context): SleepSession? {
         val p = prefs(context)
@@ -495,6 +501,12 @@ object BatterySleepStore {
             estimatedCapacityMah = estimateCapacityMah(current),
             batteryHealthPercent = current.batteryHealthPercent,
             lastSession = sessions.maxByOrNull { it.endedAt },
+            sessionToShow = LastSleepRules.toShow(
+                sessions,
+                endedAt = { it.endedAt },
+                durationMs = { it.durationMs },
+                charged = { it.chargedDuringSleep }
+            ),
             averageDrainPerHour = averageDrainPerHour,
             averageDrainMahPerHour = averageDrainMahPerHour,
             averageDeepSleepPercent = averageDeepSleepPercent,

@@ -7,9 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.util.Log
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import com.med.sleepmanager.protocol.HelperProtocol
 
 data class HelperWifiControlAccess(
@@ -82,6 +82,9 @@ object HelperController {
             false
         }
     }
+
+    fun installedVersion(context: Context): String? =
+        runCatching { context.packageManager.getPackageInfo(PACKAGE, 0).versionName }.getOrNull()
 
     private fun helperVersionCode(context: Context): Long =
         runCatching {

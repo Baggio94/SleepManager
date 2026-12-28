@@ -3,10 +3,13 @@ package com.med.sleepmanager
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,11 +24,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.integration.HelperController
-import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.JamesDspController
+import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.service.SleepManagerService
+import com.med.sleepmanager.ui.AppSection
 import java.io.FileInputStream
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -217,6 +221,26 @@ class RegressionTest {
     }
 
     @Test
+    fun menu_isReachedFromEveryPageWithAController() {
+        applyDisplay(widthPx = 960, heightPx = 640, densityDpi = 240)
+        AppSection.entries.map { it.name.lowercase() }.forEachIndexed { index, section ->
+            if (index > 0) press(KeyEvent.KEYCODE_BUTTON_R1)
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            // Tiles side by side are crossed one by one.
+            var presses = 0
+            while (presses < 4 && focusedTags().none { it.startsWith("nav_") }) {
+                press(KeyEvent.KEYCODE_DPAD_LEFT)
+                presses++
+            }
+            // Long enough for the page to take the focus back, which it must not do.
+            Thread.sleep(300)
+            composeRule.waitForIdle()
+            val focused = focusedTags()
+            assertTrue("$section: the focus is on $focused", "nav_$section" in focused)
+        }
+    }
+
+    @Test
     fun conditions_writeExpectedPreferencesAndPersist() {
         applyDisplay(widthPx = 1440, heightPx = 3200, densityDpi = 320)
         assertTrue(
@@ -233,22 +257,22 @@ class RegressionTest {
         }
         assertTrue(AppPreferences.sleepGraceMs(targetContext) == 0L)
 
-        composeRule.onNodeWithContentDescription("Only below a battery level toggle").performClick()
+        composeRule.onNodeWithContentDescription("Only below a battery level toggle").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             AppPreferences.batteryConditionEnabled(targetContext)
         }
         // The reset baseline is 30%; two taps select 50%.
-        repeat(2) { composeRule.onNodeWithTag("battery_threshold_increase").performClick() }
+        repeat(2) { composeRule.onNodeWithTag("battery_threshold_increase").performScrollTo().performClick() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             AppPreferences.batteryBelowPercent(targetContext) == 50
         }
 
-        composeRule.onNodeWithContentDescription("Only when unplugged toggle").performClick()
+        composeRule.onNodeWithContentDescription("Only when unplugged toggle").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             AppPreferences.notChargingOnly(targetContext)
         }
 
-        composeRule.onNodeWithContentDescription("Only at certain hours toggle").performClick()
+        composeRule.onNodeWithContentDescription("Only at certain hours toggle").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             AppPreferences.scheduleEnabled(targetContext)
         }
@@ -373,8 +397,8 @@ class RegressionTest {
         openSection("activity_log", "Activity")
         openSection("about", "About")
         composeRule.onNodeWithTag("main_list")
-            .performScrollToNode(hasText("App details"))
-        composeRule.onNodeWithText("App details")
+            .performScrollToNode(hasTestTag("open_settings"))
+        composeRule.onNodeWithTag("open_settings")
             .assertIsDisplayed()
 
         recreate()
@@ -391,11 +415,9 @@ class RegressionTest {
         )
 
         openSection("about", "About")
-
-        composeRule.onNodeWithTag("main_list")
-            .performScrollToNode(hasText("Background reliability"))
-        composeRule.onNodeWithText("Background reliability")
-            .assertIsDisplayed()
+        composeRule.onNodeWithTag("open_settings").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("top_app_title").assertTextEquals("Settings")
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.activity.currentBackgroundReliability != null
@@ -415,15 +437,10 @@ class RegressionTest {
             composeRule.activity.currentBackgroundReliability
         )
 
-        composeRule.onNodeWithTag("main_list")
-            .performScrollToNode(hasText("Battery optimization"))
-        composeRule.onNodeWithText("Battery optimization")
-            .assertIsDisplayed()
-
-        composeRule.onNodeWithTag("main_list")
-            .performScrollToNode(hasText("Unused app restrictions"))
-        composeRule.onNodeWithText("Unused app restrictions")
-            .assertIsDisplayed()
+        // Permissions have one name and one place: Device check.
+        composeRule.onNodeWithTag("settings_done").performClick()
+        composeRule.onNodeWithTag("open_device_check").performScrollTo().performClick()
+        composeRule.onNodeWithTag("device_check_done").assertIsDisplayed()
     }
 
     private fun openSection(section: String, expectedTitle: String) {
@@ -438,6 +455,11 @@ class RegressionTest {
         composeRule.onNodeWithTag("category_$category").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
+
+    private fun focusedTags(): List<String> =
+        composeRule.onAllNodes(isFocused()).fetchSemanticsNodes().map {
+            it.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+        }
 
     private fun press(keyCode: Int) {
         // Keys go to the focused window, which takes a moment after a resize.

@@ -82,6 +82,10 @@ object DeviceCheckRules {
             compareBy({ it.id.group }, { it.status == DeviceCheckStatus.OK }, { it.id })
         )
 
+    /** What the page opens on, or null when everything is ready. */
+    fun firstProblem(items: List<DeviceCheckItem>): DeviceCheckId? =
+        items.firstOrNull { it.status == DeviceCheckStatus.FIX }?.id
+
     fun problems(items: List<DeviceCheckItem>): Int =
         items.count { it.status == DeviceCheckStatus.FIX }
 }

@@ -61,4 +61,14 @@ class DeviceCheckRulesTest {
             )
         )
     }
+
+    @Test fun thePageOpensOnTheFirstProblem() {
+        val items = listOf(
+            DeviceCheckItem(DeviceCheckId.BATTERY, DeviceCheckStatus.OK),
+            DeviceCheckItem(DeviceCheckId.DURASPEED, DeviceCheckStatus.CHECK),
+            DeviceCheckItem(DeviceCheckId.HELPER, DeviceCheckStatus.FIX)
+        )
+        assertEquals(DeviceCheckId.HELPER, DeviceCheckRules.firstProblem(items))
+        assertEquals(null, DeviceCheckRules.firstProblem(items.take(2)))
+    }
 }

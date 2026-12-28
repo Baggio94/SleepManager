@@ -1,6 +1,7 @@
 package com.med.sleepmanager.ui.activity
 
 import com.med.sleepmanager.data.EventHistoryStore
+import com.med.sleepmanager.rules.WirelessSetupRules
 
 internal enum class ActivityTimelineKind {
     SLEEP,
@@ -33,7 +34,14 @@ internal object ActivityTimelineBuilder {
     private const val GROUP_GAP_MS = 5L * 60L * 1000L
 
     /** Shown only when a sleep or wake changed nothing else. */
-    private const val NO_CHANGES = "No changes needed"
+    const val NOTHING_TO_TURN_OFF = "Nothing to turn off"
+    const val NOTHING_TO_TURN_ON = "Nothing to turn back on"
+    const val RADIOS_RESTORED = "Wi-Fi and Bluetooth back as before"
+    const val TURNED_OFF = " turned off"
+    const val BACK_ON = " back on"
+
+    const val SKIPPED = "Nothing changed: "
+    private val NOTHING = setOf(NOTHING_TO_TURN_OFF, NOTHING_TO_TURN_ON)
 
     fun build(
         events: List<EventHistoryStore.Event>
@@ -93,7 +101,7 @@ internal object ActivityTimelineBuilder {
                     endedAt = it.endedAt,
                     steps =
                         if (it.steps.size > 1) {
-                            it.steps.filterNot { step -> step.text == NO_CHANGES }
+                            it.steps.filterNot { step -> step.text in NOTHING }
                         } else {
                             it.steps.toList()
                         }
@@ -125,8 +133,11 @@ internal object ActivityTimelineBuilder {
                 message.startsWith("Protection →") ->
                 ActivityTimelineKind.PROTECTION
 
-            message.startsWith("Recovery →") ||
-                message.startsWith("Helper reconciliation →") ->
+            // Only happens once the device is awake and radios should be back.
+            message.startsWith("Helper reconciliation →") ->
+                ActivityTimelineKind.WAKE
+
+            message.startsWith("Recovery →") ->
                 ActivityTimelineKind.RECOVERY
 
             else -> ActivityTimelineKind.SYSTEM
@@ -143,8 +154,11 @@ internal object ActivityTimelineBuilder {
             message.startsWith("SleepManager enabled • Quick Settings") ->
                 return listOf("SleepManager enabled from Quick Settings")
 
-            message == "Sleep" || message == "Wake" ->
-                return listOf(NO_CHANGES)
+            message == "Sleep" ->
+                return listOf(NOTHING_TO_TURN_OFF)
+
+            message == "Wake" ->
+                return listOf(NOTHING_TO_TURN_ON)
 
             message == "SleepManager enabled" ->
                 return listOf("SleepManager enabled")
@@ -158,8 +172,11 @@ internal object ActivityTimelineBuilder {
             message.startsWith("Quick Settings → Unable to start") ->
                 return listOf("SleepManager could not start from Quick Settings")
 
+            message.startsWith("Started after ") && message.endsWith("PACKAGE_REPLACED") ->
+                return listOf("SleepManager was updated")
+
             message.startsWith("Started after ") ->
-                return listOf("SleepManager restarted after device boot")
+                return listOf("SleepManager started with the device")
 
             message.startsWith("Closed-lid false wake suppressed") ->
                 return listOf(
@@ -176,18 +193,20 @@ internal object ActivityTimelineBuilder {
                     "Device kept awake"
                 )
 
+            // Asking the Helper again is routine when it is slow to answer. If
+            // it never does, "no acknowledgement" below says so.
             message.startsWith("Helper reconciliation → replayed cycle") ->
-                return listOf("Radio restoration retried")
+                return emptyList()
 
             message.startsWith(
                 "Helper reconciliation → no acknowledgement"
             ) ->
-                return listOf("Radio restoration could not be confirmed")
+                return listOf("Wi-Fi or Bluetooth may still be off, check Android settings")
 
             message.startsWith(
                 "Helper reconciliation → replay could not be sent"
             ) ->
-                return listOf("Radio restoration retry failed")
+                return listOf("The Helper did not answer: Wi-Fi or Bluetooth may still be off")
 
             message.startsWith(
                 "Recovery → PServer sleep radio state re-applied"
@@ -246,7 +265,9 @@ internal object ActivityTimelineBuilder {
                 return listOf("Periodic sync skipped")
 
             message.startsWith("Sleep skipped →") ->
-                return listOf("Sleep actions skipped")
+                return listOf(
+                    SKIPPED + message.substringAfter("→").trim().replace(" · ", ", ")
+                )
 
             message.startsWith(
                 "Sleep → waiting for active BasicSync sync to finish"
@@ -321,6 +342,11 @@ internal object ActivityTimelineBuilder {
             message.startsWith("Sleep → Helper cycle mismatch") ->
                 return listOf("Wi-Fi and Bluetooth sleep action skipped")
 
+            message.startsWith(WirelessSetupRules.EVENT_PREFIX) ->
+                return listOf(
+                    "${message.substringAfter(" · ")} left unchanged: setup not finished, see Device check"
+                )
+
             message.startsWith("Sleep → radio control unavailable") ->
                 return listOf("Wi-Fi and Bluetooth left unchanged")
 
@@ -369,6 +395,7 @@ internal object ActivityTimelineBuilder {
                     .split(" · ")
                     .map { friendlyAction(it.trim(), ActivityTimelineKind.WAKE) }
                     .filter { it.isNotBlank() }
+                    .ifEmpty { listOf(NOTHING_TO_TURN_ON) }
 
             message.startsWith("Sleep →") ->
                 return orderedSleepActions(
@@ -436,12 +463,13 @@ internal object ActivityTimelineBuilder {
                 return listOf("BasicSync could not be restored yet")
 
             message.startsWith("Memory pressure → Android lowMemory=true") ->
-                return listOf("Android reported low memory")
+                return listOf("Android was low on memory")
 
             message.startsWith("Memory trim →") ||
                 message.startsWith("Memory pressure → onTrimMemory") ||
                 message.startsWith("Memory pressure → onLowMemory") ->
-                return listOf(memoryTrimText(message))
+                // Routine, and nothing to act on: only useful in the copied log.
+                return emptyList()
 
             message.startsWith("Closed-lid monitoring unavailable") ->
                 return listOf("Lid monitoring is unavailable")
@@ -466,46 +494,33 @@ internal object ActivityTimelineBuilder {
         return syncthing + remaining
     }
 
-    private fun memoryTrimText(message: String): String {
-        val level =
-            Regex("""level=(\d+)""")
-                .find(message)
-                ?.groupValues
-                ?.getOrNull(1)
-        return if (level != null) {
-            "Android requested memory trim · level $level"
-        } else {
-            "Android requested memory trim"
-        }
-    }
-
     private fun friendlyAction(
         action: String,
         phase: ActivityTimelineKind
     ): String =
         when {
             action == "Wi-Fi off" -> "Wi-Fi turned off"
-            action == "Wi-Fi unchanged" -> "Wi-Fi already in the right state"
-            action.startsWith("Wi-Fi restored") -> "Wi-Fi restored"
+            action == "Wi-Fi unchanged" -> if (phase == ActivityTimelineKind.WAKE) "" else "Wi-Fi was already off"
+            action.startsWith("Wi-Fi restored") -> "Wi-Fi$BACK_ON"
             action.startsWith("Wi-Fi toggle failed") ->
                 "Wi-Fi could not be changed"
             action == "Airplane mode is enabled" -> "Airplane mode is on"
 
             action == "Bluetooth off" -> "Bluetooth turned off"
             action == "Bluetooth unchanged" ->
-                "Bluetooth already in the right state"
-            action.startsWith("Bluetooth restored") -> "Bluetooth restored"
+                if (phase == ActivityTimelineKind.WAKE) "" else "Bluetooth was already off"
+            action.startsWith("Bluetooth restored") -> "Bluetooth$BACK_ON"
 
-            action == "Battery Saver enabled" -> "Battery Saver enabled"
+            action == "Battery Saver enabled" -> "Battery Saver turned on"
             action == "Battery Saver deferred · external power" ->
                 "Battery Saver not used while charging"
             action == "Battery Saver deferred" ->
                 "Battery Saver not used while charging"
             action == "external power" -> ""
             action == "Battery Saver enable failed" ->
-                "Battery Saver could not be enabled"
+                "Battery Saver could not be turned on"
             // SleepManager only owns Battery Saver when it was off before.
-            action == "Battery Saver restored" -> "Battery Saver disabled"
+            action == "Battery Saver restored" -> "Battery Saver turned off again"
             action.startsWith("Battery Saver dark theme") -> ""
             action == "Battery Saver restore failed" ->
                 "Battery Saver could not be restored"
@@ -521,8 +536,8 @@ internal object ActivityTimelineBuilder {
 
             action == "Tailscale disconnected" -> "Tailscale disconnected"
             action == "Tailscale unchanged" ->
-                "Tailscale already in the right state"
-            action == "Tailscale restored" -> "Tailscale restored"
+                "Tailscale was already disconnected"
+            action == "Tailscale restored" -> "Tailscale reconnected"
 
             action == "JamesDSP restored" -> "JamesDSP restored"
             action.startsWith("BasicSync restored") -> "BasicSync restored"
@@ -560,7 +575,7 @@ internal object ActivityTimelineBuilder {
 
             action.startsWith("PServer radios restored") ->
                 if (phase == ActivityTimelineKind.WAKE) {
-                    "Wi-Fi and Bluetooth restored"
+                    RADIOS_RESTORED
                 } else {
                     "Wi-Fi and Bluetooth prepared for sleep"
                 }

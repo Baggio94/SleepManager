@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -43,7 +43,10 @@ import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.integration.ManagedApps
 import com.med.sleepmanager.rules.GamePauseRules
+import com.med.sleepmanager.ui.components.CardShape
+import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.hintWhileFocused
 import com.med.sleepmanager.ui.feedbackChange
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,7 +65,7 @@ internal fun CloseAppsPage(context: Context, modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.testTag("close_apps_list"),
         contentPadding = PaddingValues(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Text(
@@ -103,19 +106,20 @@ internal fun CloseAppsPage(context: Context, modifier: Modifier = Modifier) {
 
 @Composable
 private fun AppRow(app: ClosableApp, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .focusRing(shape)
-            .clip(shape)
+            .focusRing(CardShape)
+            .hintWhileFocused(if (checked) ControllerHint.TURN_OFF else ControllerHint.TURN_ON)
+            .clip(CardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
                 onValueChange = feedbackChange(onCheckedChange)
             )
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {

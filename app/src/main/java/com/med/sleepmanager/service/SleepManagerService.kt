@@ -1,6 +1,5 @@
 package com.med.sleepmanager.service
 
-import androidx.core.content.ContextCompat
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
@@ -10,7 +9,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -24,66 +22,67 @@ import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import java.util.concurrent.Executors
+import androidx.core.content.ContextCompat
 import com.med.sleepmanager.MainActivity
-import com.med.sleepmanager.api.SleepManagerStatusProvider
 import com.med.sleepmanager.R
+import com.med.sleepmanager.api.SleepManagerStatusProvider
 import com.med.sleepmanager.data.AppPreferences
+import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.data.ClamshellStateStore
 import com.med.sleepmanager.data.DiagnosticsCycleStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.data.DirectRadioStore
-import com.med.sleepmanager.history.BehaviorHistoryRecorder
-import com.med.sleepmanager.history.BehaviorState
-import com.med.sleepmanager.data.BatterySleepStore
-import com.med.sleepmanager.data.ClamshellStateStore
-import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.data.RaOfflineProxySleepStore
+import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.DeviceControlStore
 import com.med.sleepmanager.device.RadioBackend
 import com.med.sleepmanager.device.RadioController
+import com.med.sleepmanager.history.BehaviorHistoryRecorder
+import com.med.sleepmanager.history.BehaviorState
 import com.med.sleepmanager.integration.BasicSyncController
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperStateReceiver
-import com.med.sleepmanager.integration.SyncthingController
-import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.RaOfflineProxyController
+import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
-import com.med.sleepmanager.integration.connector.RaOfflineProxyConnector
 import com.med.sleepmanager.integration.connector.JamesDspConnector
+import com.med.sleepmanager.integration.connector.RaOfflineProxyConnector
 import com.med.sleepmanager.integration.connector.SyncthingConnector
 import com.med.sleepmanager.integration.connector.TailscaleConnector
 import com.med.sleepmanager.network.NetworkReadyGate
+import com.med.sleepmanager.protection.ChargingSeparationController
 import com.med.sleepmanager.protection.ClamshellMonitorRuntime
 import com.med.sleepmanager.protection.ClosedLidAdmin
-import com.med.sleepmanager.protection.ChargingSeparationController
 import com.med.sleepmanager.protection.ExternalDisplays
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.protection.PmicPowerButtonMonitor
-import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.BatterySaverPolicy
 import com.med.sleepmanager.rules.BatterySaverRecoveryDecision
 import com.med.sleepmanager.rules.ChargingSeparationPolicy
 import com.med.sleepmanager.rules.ChargingSeparationRecoveryDecision
+import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.ClamshellMonitoringPolicy
 import com.med.sleepmanager.rules.DockDisconnectDecision
 import com.med.sleepmanager.rules.HelperResultCorrelation
 import com.med.sleepmanager.rules.HelperResultPolicy
 import com.med.sleepmanager.rules.SleepConditionEvaluator
 import com.med.sleepmanager.rules.SleepWakePolicy
+import com.med.sleepmanager.rules.WirelessSetupRules
 import com.med.sleepmanager.sync.ManagedSyncProviders
+import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
 import com.med.sleepmanager.sync.PeriodicAlarmDeviceDecision
 import com.med.sleepmanager.sync.PeriodicMaintenanceFollowUp
-import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
+import com.med.sleepmanager.sync.SyncCompletionState
 import com.med.sleepmanager.sync.SyncMaintenancePolicy
 import com.med.sleepmanager.sync.SyncMaintenanceRunner
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
 import com.med.sleepmanager.sync.SyncMaintenanceTrigger
 import com.med.sleepmanager.sync.SyncStopOwnershipStore
 import com.med.sleepmanager.sync.SyncTransitionStore
-import com.med.sleepmanager.sync.SyncCompletionState
 import com.med.sleepmanager.sync.basicSyncCompletionState
+import java.util.concurrent.Executors
 
 class SleepManagerService : Service() {
     companion object {
@@ -1939,6 +1938,9 @@ class SleepManagerService : Service() {
                 "basicSync=$basicSync keepBasicSyncStopped=$keepBasicSyncStopped " +
                 "radioBackend=$radioBackend"
         )
+        WirelessSetupRules
+            .skippedEvent(requestedWifi, wifi, requestedBluetooth, bluetooth)
+            ?.let { DiagnosticsStateStore.recordEvent(this, it) }
 
         // Syncthing always keeps its normal STOP/FOLLOW ownership. Advanced
         // completion-aware maintenance is BasicSync-only.
@@ -2963,6 +2965,9 @@ class SleepManagerService : Service() {
             SyncTransitionStore.clear(this)
         }
 
+        // The service also comes through here when it starts with the screen
+        // on. Without a sleep before it, there is no wake to write down.
+        val sleptBefore = BatterySleepStore.sessionActive(this) || SleepCycleStore.isActive(this)
         val finishedSleepSession = BatterySleepStore.finishSession(this)
         DiagnosticsCycleStore.markWake(
             context = this,
@@ -3090,6 +3095,7 @@ class SleepManagerService : Service() {
                 maybeStartWakeTransitionSync()
             } else {
                 if (
+                    sleptBefore &&
                     !helperRestoreNeeded &&
                     !sleepCycleRuntimeState.skippedByConditions &&
                     !SleepCycleStore.hasPendingConnectorChanges(this)

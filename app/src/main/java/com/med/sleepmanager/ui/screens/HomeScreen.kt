@@ -2,6 +2,7 @@ package com.med.sleepmanager.ui.screens
 
 import android.content.Context
 import android.text.format.DateFormat
+import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,15 +43,20 @@ import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.rules.SleepReportRules
+import com.med.sleepmanager.rules.WirelessSetupRules
+import com.med.sleepmanager.ui.components.AttentionCard
 import com.med.sleepmanager.ui.components.LinkRow
 import com.med.sleepmanager.ui.components.MainButton
+import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.SettingsCard
 import com.med.sleepmanager.ui.components.ToggleRow
 import com.med.sleepmanager.ui.components.UpdateAvailableCard
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.state.HomeEnvironment
 import com.med.sleepmanager.ui.state.SleepManagerUiState
+import com.med.sleepmanager.ui.state.UpdateFlow
 import java.util.Date
 
 /** How much room the page has; decides the arrangement, never the device model. */
@@ -77,10 +83,9 @@ internal data class SleepBlocker(
 )
 
 /** Problems banner plus the gap below it. */
-private val BannerHeight = 72.dp
+private val BannerHeight = 76.dp
 
 internal val BlockedColor = Color(0xFFFFC98A)
-internal val OnBlockedColor = Color(0xFF2E1800)
 
 /**
  * The result of the last sleep and the few options most people change.
@@ -102,8 +107,8 @@ internal fun HomePage(
     onOpenSleepOptions: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenDeviceCheck: () -> Unit,
-    onOpenUpdates: () -> Unit,
-    onOpenReleaseNotes: (String) -> Unit,
+    updateFlow: UpdateFlow,
+    onOpenUrl: (String) -> Unit,
     onForgetPendingRestore: () -> Unit,
     onCloseBlocker: () -> Unit,
     onKeepBlocker: () -> Unit
@@ -123,10 +128,8 @@ internal fun HomePage(
             UpdateAvailableCard(
                 update = update,
                 helperUpdate = helperUpdate,
-                onUpdate = onOpenUpdates,
-                onReleaseNotes =
-                    (update?.releaseUrl ?: helperUpdate?.releaseUrl)
-                        ?.let { url -> { onOpenReleaseNotes(url) } }
+                flow = updateFlow,
+                onOpenUrl = onOpenUrl
             )
         }
 
@@ -177,7 +180,15 @@ internal fun HomePage(
                 options(Modifier)
             }
             HomeLayout.TALL -> {
-                LastSleepCard(lastSession, sleptBadly, onOpenStats, Modifier.fillMaxWidth().heightIn(min = 300.dp))
+                LastSleepCard(
+                    lastSession,
+                    sleptBadly,
+                    onOpenStats,
+                    // Without a result there is nothing to fill a large card with.
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = if (lastSession?.deepSleepPercent == null) 0.dp else 300.dp)
+                )
                 options(Modifier)
             }
         }
@@ -186,20 +197,13 @@ internal fun HomePage(
 
 @Composable
 private fun ProblemsBanner(problems: Int, onOpen: () -> Unit) {
-    val text = pluralStringResource(R.plurals.home_problems, problems, problems)
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.tertiaryContainer)
-            .testTag("problems_banner")
-    ) {
-        LinkRow(
-            title = text,
-            subtitle = stringResource(R.string.home_problems_description),
-            onClick = onOpen,
-            icon = R.drawable.ic_attention
-        )
-    }
+    AttentionCard(
+        title = pluralStringResource(R.plurals.home_problems, problems, problems),
+        text = stringResource(R.string.home_problems_description),
+        onClick = onOpen,
+        modifier = Modifier.testTag("problems_banner"),
+        returnKey = "problems"
+    )
 }
 
 @Composable
@@ -234,7 +238,8 @@ private fun QuickOptions(
                 subtitle =
                     stringResource(
                         when {
-                            !environment.wifiControlReady && !environment.bluetoothControlReady ->
+                            wirelessSetupNeeded(uiState, environment) ||
+                                (!environment.wifiControlReady && !environment.bluetoothControlReady) ->
                                 R.string.home_wireless_needs_setup
                             wifi && !bluetooth -> R.string.home_wireless_wifi_only
                             bluetooth && !wifi -> R.string.home_wireless_bluetooth_only
@@ -345,9 +350,9 @@ private fun BlockerCard(
 }
 
 @Composable
-private fun heroColors(sleptBadly: Boolean): Pair<Color, Color> =
+internal fun heroColors(sleptBadly: Boolean): Pair<Color, Color> =
     when {
-        sleptBadly -> BlockedColor to OnBlockedColor
+        sleptBadly -> BlockedColor to OnProblemColor
         isSystemInDarkTheme() ->
             MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
         else -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
@@ -362,8 +367,10 @@ private fun LastSleepCard(
 ) {
     val (container, content) = heroColors(sleptBadly)
     val context = LocalContext.current
+    val deepSleep = session?.deepSleepPercent
     Column(
         modifier = modifier
+            .returnTarget("last_sleep")
             .focusRing(RoundedCornerShape(22.dp), separated = true)
             .clip(RoundedCornerShape(22.dp))
             .background(container)
@@ -372,34 +379,48 @@ private fun LastSleepCard(
                 onClick = feedbackClick(onOpenStats)
             )
             .testTag("last_sleep")
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = if (deepSleep == null) Arrangement.Center else Arrangement.SpaceBetween
     ) {
-        val deepSleep = session?.deepSleepPercent
         if (session == null || deepSleep == null) {
             NoSleepYet(content)
             return@Column
         }
         Column {
             Text(
-                stringResource(
-                    R.string.home_last_sleep,
-                    formatSleepSessionDuration(session.durationMs)
-                ),
+                if (session.chargedDuringSleep) {
+                    stringResource(R.string.stats_last_sleep)
+                } else {
+                    stringResource(
+                        R.string.home_last_sleep,
+                        formatSleepSessionDuration(session.durationMs)
+                    )
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = content.copy(alpha = 0.85f)
             )
             Text(
-                "${deepSleep.toInt()}%",
-                fontSize = 76.sp,
-                lineHeight = 82.sp,
+                // Charging keeps the device awake, so deep sleep means nothing then.
+                if (session.chargedDuringSleep) {
+                    formatSleepSessionDuration(session.durationMs)
+                } else {
+                    "${deepSleep.toInt()}%"
+                },
+                fontSize = if (session.chargedDuringSleep) 52.sp else 76.sp,
+                lineHeight = if (session.chargedDuringSleep) 58.sp else 82.sp,
                 letterSpacing = (-3).sp,
                 fontWeight = FontWeight.Bold,
                 color = content
             )
             Text(
-                stringResource(R.string.home_deep_sleep),
+                stringResource(
+                    if (session.chargedDuringSleep) {
+                        R.string.home_slept_charging
+                    } else {
+                        R.string.home_deep_sleep
+                    }
+                ),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = content
@@ -409,11 +430,11 @@ private fun LastSleepCard(
             modifier = Modifier.padding(vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            DeepSleepBar(deepSleep.toFloat() / 100f, content)
+            if (!session.chargedDuringSleep) DeepSleepBar(deepSleep.toFloat() / 100f, content)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 listOf(session.startedAt, session.endedAt).forEach {
                     Text(
-                        clockTime(context, it),
+                        clockTime(context, it, session.endedAt),
                         style = MaterialTheme.typography.labelMedium,
                         color = content.copy(alpha = 0.85f)
                     )
@@ -435,6 +456,7 @@ private fun LastSleepBanner(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .returnTarget("last_sleep")
             .focusRing(RoundedCornerShape(22.dp), separated = true)
             .clip(RoundedCornerShape(22.dp))
             .background(container)
@@ -443,29 +465,37 @@ private fun LastSleepBanner(
                 onClick = feedbackClick(onOpenStats)
             )
             .testTag("last_sleep")
-            .heightIn(min = 92.dp)
+            .heightIn(min = if (deepSleep == null) 64.dp else 92.dp)
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         if (session == null || deepSleep == null) {
-            Column { NoSleepYet(content) }
+            NoSleepYet(content)
             return@Row
         }
         Text(
-            "${deepSleep.toInt()}%",
-            fontSize = 52.sp,
-            lineHeight = 56.sp,
+            if (session.chargedDuringSleep) {
+                formatSleepSessionDuration(session.durationMs)
+            } else {
+                "${deepSleep.toInt()}%"
+            },
+            fontSize = if (session.chargedDuringSleep) 36.sp else 52.sp,
+            lineHeight = if (session.chargedDuringSleep) 42.sp else 56.sp,
             letterSpacing = (-2).sp,
             fontWeight = FontWeight.Bold,
             color = content
         )
         Column {
             Text(
-                stringResource(
-                    R.string.home_deep_sleep_of,
-                    formatSleepSessionDuration(session.durationMs)
-                ),
+                if (session.chargedDuringSleep) {
+                    stringResource(R.string.home_slept_charging)
+                } else {
+                    stringResource(
+                        R.string.home_deep_sleep_of,
+                        formatSleepSessionDuration(session.durationMs)
+                    )
+                },
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = content
@@ -475,24 +505,30 @@ private fun LastSleepBanner(
     }
 }
 
+/** Laid out like any other card: the icon, then the title and its text. */
 @Composable
 private fun NoSleepYet(content: Color) {
-    Icon(
-        painterResource(R.drawable.ic_nav_sleep),
-        contentDescription = null,
-        modifier = Modifier.size(36.dp),
-        tint = content
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            stringResource(R.string.home_no_sleep_title),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = content
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_nav_sleep),
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+                tint = content
+            )
+            Text(
+                stringResource(R.string.home_no_sleep_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = content
+            )
+        }
         Text(
             stringResource(R.string.home_no_sleep_text),
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = content.copy(alpha = 0.85f)
         )
     }
@@ -502,7 +538,7 @@ private fun NoSleepYet(content: Color) {
 private fun SleepFacts(session: BatterySleepStore.SleepSession, content: Color) {
     val battery =
         when {
-            session.chargedDuringSleep -> stringResource(R.string.home_charged)
+            session.chargedDuringSleep -> null
             session.drainPercent <= 0 -> stringResource(R.string.home_battery_under_one)
             else -> stringResource(R.string.home_battery_used, session.drainPercent)
         }
@@ -539,5 +575,23 @@ private fun DeepSleepBar(fraction: Float, content: Color) {
     }
 }
 
-private fun clockTime(context: Context, time: Long): String =
-    DateFormat.getTimeFormat(context).format(Date(time))
+/** The time alone means today; an older sleep also says which day. */
+private fun clockTime(context: Context, time: Long, sleepEndedAt: Long): String {
+    val clock = DateFormat.getTimeFormat(context).format(Date(time))
+    return if (DateUtils.isToday(sleepEndedAt)) {
+        clock
+    } else {
+        "${DateUtils.formatDateTime(context, time, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_ABBREV_WEEKDAY)} $clock"
+    }
+}
+
+internal fun wirelessSetupNeeded(
+    uiState: SleepManagerUiState,
+    environment: HomeEnvironment
+): Boolean =
+    WirelessSetupRules.setupNeeded(
+        wifiWanted = uiState.manageWifiEnabled,
+        wifiReady = environment.wifiControlReady,
+        bluetoothWanted = uiState.manageBluetoothEnabled,
+        bluetoothReady = environment.bluetoothControlReady
+    )

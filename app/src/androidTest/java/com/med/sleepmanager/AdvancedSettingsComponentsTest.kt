@@ -46,7 +46,8 @@ class AdvancedSettingsComponentsTest {
             SleepManagerTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     SaveSyncTiming(
-                        available = true,
+                        basicSyncManaged = true,
+                        basicSyncRecent = true,
                         syncAroundSleep = aroundSleep,
                         syncWhileSleeping = periodic,
                         onSyncAroundSleepChange = { aroundSleep = it },
@@ -61,6 +62,9 @@ class AdvancedSettingsComponentsTest {
                         scheduleEnabled = schedule,
                         scheduleStartMinutes = start,
                         scheduleEndMinutes = end,
+                        batteryPercent = 69,
+                        charging = false,
+                        batterySaverOn = false,
                         onDelayChange = { delay = it },
                         onBatteryConditionEnabledChange = { batteryCondition = it },
                         onBatteryBelowPercentChange = { batteryBelow = it },

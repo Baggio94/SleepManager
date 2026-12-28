@@ -1,15 +1,36 @@
 package com.med.sleepmanager.ui.screens
 
 import android.content.Context
-import android.widget.Toast
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
@@ -21,28 +42,48 @@ import com.med.sleepmanager.integration.KeyMapperMappingsState
 import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
-import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyQueueState
 import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
-import com.med.sleepmanager.sync.SyncCompletionState
+import com.med.sleepmanager.rules.AppCard
+import com.med.sleepmanager.rules.AppCardAction
+import com.med.sleepmanager.rules.AppCardRules
+import com.med.sleepmanager.rules.AppCardText
+import com.med.sleepmanager.rules.LiveState
+import com.med.sleepmanager.rules.LiveStateRules
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
-import com.med.sleepmanager.sync.basicSyncCompletionState
-import com.med.sleepmanager.ui.components.CompactIntegrationRow
-import com.med.sleepmanager.ui.components.CompactSupportedAppRow
+import com.med.sleepmanager.ui.components.CardShape
+import com.med.sleepmanager.ui.components.OnProblemColor
+import com.med.sleepmanager.ui.components.ProblemColor
+import com.med.sleepmanager.ui.components.QuietButton
+import com.med.sleepmanager.ui.components.Segment
+import com.med.sleepmanager.ui.components.SegmentedSelector
 import com.med.sleepmanager.ui.components.SettingsCard
+import com.med.sleepmanager.ui.components.SmallButton
+import com.med.sleepmanager.ui.components.TitleWithStatus
+import com.med.sleepmanager.ui.components.problemButtonColors
+import com.med.sleepmanager.ui.components.status
+import com.med.sleepmanager.ui.controller.ControllerHint
+import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.hintWhileFocused
+import com.med.sleepmanager.ui.controller.readable
+import com.med.sleepmanager.ui.feedbackChange
 import com.med.sleepmanager.ui.state.HomeEnvironment
 
 /** Save sync apps have their own section; everything else is an integration. */
 internal enum class IntegrationKind { SAVE_SYNC, OTHER }
 
-private class IntegrationUiRow(
+private class AppRow(
     val kind: IntegrationKind,
     val installed: Boolean,
-    val icon: Int,
-    val title: String,
-    val preserveIconColors: Boolean = false,
-    val content: @Composable () -> Unit
+    @param:DrawableRes val icon: Int,
+    @param:StringRes val title: Int,
+    val managed: Boolean,
+    val card: AppCard,
+    val state: LiveState?,
+    val onManagedChange: (Boolean) -> Unit,
+    val onOpen: () -> Unit
 )
 
+/** One card per installed app. Apps that are not installed are only named when there is none. */
 @Composable
 internal fun IntegrationsCard(
     kinds: Set<IntegrationKind>,
@@ -73,325 +114,318 @@ internal fun IntegrationsCard(
     onRestoreSyncthingRequested: () -> Unit,
     onRestoreJamesDspRequested: () -> Unit,
     onRestoreBasicSyncRequested: () -> Unit,
-    onShowSyncthingTargetDialog: () -> Unit
+    onSelectSyncthing: (SyncthingController.Target) -> Unit
 ) {
     val env = environment
-    val selectedTarget = env.selectedSyncthingTarget
-    val targets = env.syncthingTargets
-    val raReady = env.raOfflineProxyReady(raOfflineProxyStatus)
-    val raApiCompatible =
-        RaOfflineProxyController.isSupportedApiVersion(raOfflineProxyStatus?.version)
-    val basicSyncReady =
-        env.basicSyncInstalled &&
-            !env.basicSyncStopped &&
-            env.basicSyncStateApi &&
-            basicSyncReadinessProbeComplete &&
-            basicSyncState != null
-
-    SettingsCard(modifier = Modifier.testTag("app_integrations_card")) {
-        val syncthingBroadcastReminder =
-            stringResource(R.string.home_syncthing_broadcast_reminder)
-        val raOfflineProxyStatusText =
-            when {
-                !env.raOfflineProxyInstalled -> null
-                !env.raOfflineProxyProviderAvailable ->
-                    stringResource(R.string.raofflineproxy_api_unavailable)
-                !env.raOfflineProxyControlPermission ->
-                    stringResource(
-                        if (env.raOfflineProxyRuntimePermissionSupported) {
-                            R.string.raofflineproxy_permission_grant_needed
-                        } else {
-                            R.string.raofflineproxy_permission_missing
-                        }
-                    )
-                !env.raOfflineProxyBatteryUnrestricted ->
-                    stringResource(R.string.raofflineproxy_needs_unrestricted)
-                raOfflineProxyStatus == null ->
-                    stringResource(
-                        if (raOfflineProxyStatusProbeComplete) {
-                            R.string.raofflineproxy_api_unavailable
-                        } else {
-                            R.string.checking
-                        }
-                    )
-                !raApiCompatible ->
-                    stringResource(
-                        R.string.raofflineproxy_api_unsupported,
-                        raOfflineProxyStatus.version
-                    )
-                else -> {
-                    val runtime = stringResource(
-                        if (raOfflineProxyStatus.running || raOfflineProxyStatus.shouldBeRunning) {
-                            R.string.running
-                        } else {
-                            R.string.stopped
-                        }
-                    )
-                    when (raOfflineProxyStatus.queue.state) {
-                        RaOfflineProxyQueueState.CACHING ->
-                            runtime + " · " + stringResource(
-                                R.string.raofflineproxy_queue_caching,
-                                raOfflineProxyStatus.queue.count
-                            )
-                        RaOfflineProxyQueueState.WAITING ->
-                            runtime + " · " + stringResource(
-                                R.string.raofflineproxy_queue_waiting,
-                                raOfflineProxyStatus.queue.count
-                            )
-                        RaOfflineProxyQueueState.BLOCKED ->
-                            runtime + " · " +
-                                stringResource(R.string.raofflineproxy_queue_blocked)
-                        RaOfflineProxyQueueState.IDLE -> runtime
-                        RaOfflineProxyQueueState.UNKNOWN ->
-                            runtime + " · " + stringResource(R.string.unknown)
-                    }
+    val apps = listOf(
+        AppRow(
+            kind = IntegrationKind.SAVE_SYNC,
+            installed = env.selectedSyncthingTarget != null,
+            icon = R.drawable.ic_syncthing,
+            title = R.string.home_syncthing_fork,
+            managed = manageSyncthing,
+            card = AppCardRules.syncthing(manageSyncthing),
+            state = LiveStateRules.syncthing(syncthingState),
+            onManagedChange = {
+                onManageSyncthingChange(it)
+                if (!it && managerEnabled) {
+                    onRestoreSyncthingRequested()
+                    SleepCycleStore.completeIfRestored(context)
                 }
-            }
-
-        val integrationRows = listOf(
-            IntegrationUiRow(
-                kind = IntegrationKind.SAVE_SYNC,
-                installed = selectedTarget != null,
-                icon = R.drawable.ic_syncthing,
-                title = stringResource(R.string.home_syncthing_fork)
-            ) {
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_syncthing,
-                    title = stringResource(R.string.home_syncthing_fork),
-                    version = selectedTarget?.displayName
-                        ?.substringAfter("•")
-                        ?.trim()
-                        ?: stringResource(R.string.installed),
-                    status = stringResource(
-                        when (syncthingState) {
-                            SyncthingController.RuntimeState.RUNNING -> R.string.running
-                            SyncthingController.RuntimeState.STOPPED -> R.string.stopped
-                            SyncthingController.RuntimeState.UNKNOWN -> R.string.unknown
-                            null -> R.string.checking
-                        }
-                    ),
-                    checked = manageSyncthing,
-                    enabled = true,
-                    onCheckedChange = {
-                        onManageSyncthingChange(it)
-                        if (it) {
-                            Toast.makeText(
-                                context,
-                                syncthingBroadcastReminder,
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else if (managerEnabled) {
-                            onRestoreSyncthingRequested()
-                            SleepCycleStore.completeIfRestored(context)
-                        }
-                    },
-                    onOpen = { SyncthingController.open(context) },
-                    secondaryActionLabel =
-                        if (targets.size > 1) stringResource(R.string.change_target) else null,
-                    onSecondaryAction =
-                        if (targets.size > 1) onShowSyncthingTargetDialog else null
-                )
             },
-            IntegrationUiRow(
-                kind = IntegrationKind.OTHER,
-                installed = env.tailscaleInstalled,
-                icon = R.drawable.ic_tailscale,
-                title = stringResource(R.string.integration_tailscale)
-            ) {
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_tailscale,
-                    title = stringResource(R.string.integration_tailscale),
-                    version = env.tailscaleVersion?.substringBefore("-")
-                        ?: stringResource(R.string.installed),
-                    status = tailscaleConnected?.let {
-                        stringResource(if (it) R.string.connected else R.string.disconnected)
-                    } ?: stringResource(R.string.checking),
-                    checked = manageTailscale,
-                    enabled = true,
-                    onCheckedChange = onManageTailscaleChange,
-                    onOpen = { TailscaleController.open(context) }
-                )
-            },
-            IntegrationUiRow(
-                kind = IntegrationKind.OTHER,
-                installed = env.jamesDspTarget != null,
-                icon = R.drawable.ic_equalizer,
-                title = stringResource(R.string.integration_jamesdsp)
-            ) {
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_equalizer,
-                    title = stringResource(R.string.integration_jamesdsp),
-                    version = env.jamesDspTarget?.versionName
-                        ?: stringResource(R.string.installed),
-                    status = null,
-                    checked = manageJamesDsp,
-                    enabled = true,
-                    onCheckedChange = {
-                        onManageJamesDspChange(it)
-                        if (!it && managerEnabled) {
-                            onRestoreJamesDspRequested()
-                            SleepCycleStore.completeIfRestored(context)
-                        }
-                    },
-                    onOpen = { JamesDspController.open(context) }
-                )
-            },
-            IntegrationUiRow(
-                kind = IntegrationKind.OTHER,
-                installed = env.keyMapperInstalled,
-                icon = R.drawable.ic_key_mapper,
-                title = stringResource(R.string.integration_keymapper)
-            ) {
-                val compatible = env.keyMapperCompatible
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_key_mapper,
-                    title = stringResource(R.string.integration_keymapper),
-                    version = env.keyMapperVersion ?: stringResource(R.string.installed),
-                    status = if (!compatible) {
-                        stringResource(R.string.integration_keymapper_requires_47)
-                    } else {
-                        when (env.keyMapperState) {
-                            KeyMapperMappingsState.ACTIVE ->
-                                stringResource(R.string.integration_keymapper_active)
-                            KeyMapperMappingsState.PAUSED ->
-                                stringResource(R.string.integration_keymapper_paused)
-                            KeyMapperMappingsState.UNKNOWN ->
-                                stringResource(R.string.integration_keymapper_unknown)
-                        }
-                    },
-                    checked = manageKeyMapper && compatible,
-                    enabled = compatible,
-                    onCheckedChange = onManageKeyMapperChange,
-                    onOpen = { KeyMapperController.open(context) },
-                    statusActive = compatible &&
-                        env.keyMapperState == KeyMapperMappingsState.ACTIVE
-                )
-            },
-            IntegrationUiRow(
-                kind = IntegrationKind.SAVE_SYNC,
-                installed = env.basicSyncInstalled,
-                icon = R.drawable.ic_sync,
-                title = stringResource(R.string.integration_basicsync)
-            ) {
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_sync,
-                    title = stringResource(R.string.integration_basicsync),
-                    version = env.basicSyncVersion ?: stringResource(R.string.installed),
-                    status = basicSyncStatusText(
-                        stopped = env.basicSyncStopped,
-                        stateApi = env.basicSyncStateApi,
-                        syncCounters = env.basicSyncSyncCounters,
-                        state = basicSyncState,
-                        readinessProbeComplete = basicSyncReadinessProbeComplete
-                    ),
-                    checked = manageBasicSync,
-                    enabled = basicSyncReady || manageBasicSync,
-                    onCheckedChange = {
-                        onManageBasicSyncChange(it)
-                        if (!it && managerEnabled) {
-                            onRestoreBasicSyncRequested()
-                            SleepCycleStore.completeIfRestored(context)
-                            SyncMaintenanceScheduler.cancel(context)
-                            onServiceRefreshRequested()
-                        }
-                        if (it && managerEnabled) {
-                            onServiceRefreshRequested()
-                        }
-                    },
-                    onOpen = { BasicSyncController.open(context) }
-                )
-            },
-            IntegrationUiRow(
-                kind = IntegrationKind.OTHER,
-                installed = env.raOfflineProxyInstalled,
-                icon = R.drawable.ic_raofflineproxy_mono,
-                title = stringResource(R.string.integration_raofflineproxy)
-            ) {
-                val openBatteryUsageSettings: () -> Unit = {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.raofflineproxy_unrestricted_hint),
-                        Toast.LENGTH_LONG
-                    ).show()
-                    onOpenRaOfflineProxySettingsRequested()
+            onOpen = { SyncthingController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.SAVE_SYNC,
+            installed = env.basicSyncInstalled,
+            icon = R.drawable.ic_sync,
+            title = R.string.integration_basicsync,
+            managed = manageBasicSync,
+            card = AppCardRules.basicSync(
+                managed = manageBasicSync,
+                neverStarted = env.basicSyncStopped,
+                stateApi = env.basicSyncStateApi,
+                stateKnown = basicSyncReadinessProbeComplete && basicSyncState != null,
+                probeComplete = basicSyncReadinessProbeComplete
+            ),
+            state = LiveStateRules.basicSync(basicSyncState),
+            onManagedChange = {
+                onManageBasicSyncChange(it)
+                if (!it && managerEnabled) {
+                    onRestoreBasicSyncRequested()
+                    SleepCycleStore.completeIfRestored(context)
+                    SyncMaintenanceScheduler.cancel(context)
                 }
-                val secondaryAction: (() -> Unit)? =
-                    when {
-                        env.raOfflineProxyRuntimePermissionSupported ->
-                            onRequestRaOfflineProxyControlPermissionRequested
-                        !env.raOfflineProxyBatteryUnrestricted -> openBatteryUsageSettings
-                        else -> null
-                    }
-                CompactIntegrationRow(
-                    icon = R.drawable.ic_raofflineproxy_mono,
-                    title = stringResource(R.string.integration_raofflineproxy),
-                    version = env.raOfflineProxyVersion ?: stringResource(R.string.installed),
-                    status = raOfflineProxyStatusText,
-                    checked = manageRaOfflineProxy && raReady,
-                    enabled = raReady,
-                    onCheckedChange = {
-                        onManageRaOfflineProxyChange(it)
-                        if (it && managerEnabled) {
-                            onServiceRefreshRequested()
-                        }
-                    },
-                    onOpen = { RaOfflineProxyController.open(context) },
-                    secondaryActionLabel =
-                        if (secondaryAction != null) {
-                            stringResource(R.string.raofflineproxy_app_settings)
-                        } else {
-                            null
-                        },
-                    onSecondaryAction = secondaryAction
-                )
-            }
-        )
-
-        val shownRows = integrationRows.filter { it.kind in kinds }
-        val installedRows = shownRows.filter { it.installed }
-        val supportedRows = shownRows.filterNot { it.installed }
-
-        installedRows.forEachIndexed { index, row ->
-            if (index > 0) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 64.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant
-                )
-            }
-            row.content()
-        }
-
-        if (supportedRows.isNotEmpty()) {
-            if (installedRows.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-
-            Text(
-                text = stringResource(
-                    if (installedRows.isEmpty()) {
-                        R.string.home_supported_apps
-                    } else {
-                        R.string.home_also_supported
-                    }
+                if (managerEnabled) onServiceRefreshRequested()
+            },
+            onOpen = { BasicSyncController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.OTHER,
+            installed = env.tailscaleInstalled,
+            icon = R.drawable.ic_tailscale,
+            title = R.string.integration_tailscale,
+            managed = manageTailscale,
+            card = AppCardRules.given(
+                AppCardRules.tailscale(manageTailscale),
+                LiveStateRules.tailscale(tailscaleConnected)
+            ),
+            state = LiveStateRules.tailscale(tailscaleConnected),
+            onManagedChange = onManageTailscaleChange,
+            onOpen = { TailscaleController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.OTHER,
+            installed = env.jamesDspTarget != null,
+            icon = R.drawable.ic_equalizer,
+            title = R.string.integration_jamesdsp,
+            managed = manageJamesDsp,
+            card = AppCardRules.jamesDsp(manageJamesDsp),
+            // JamesDSP does not tell whether its effects are on.
+            state = null,
+            onManagedChange = {
+                onManageJamesDspChange(it)
+                if (!it && managerEnabled) {
+                    onRestoreJamesDspRequested()
+                    SleepCycleStore.completeIfRestored(context)
+                }
+            },
+            onOpen = { JamesDspController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.OTHER,
+            installed = env.keyMapperInstalled,
+            icon = R.drawable.ic_key_mapper,
+            title = R.string.integration_keymapper,
+            managed = manageKeyMapper,
+            card = AppCardRules.given(
+                AppCardRules.keyMapper(
+                    managed = manageKeyMapper,
+                    compatible = env.keyMapperCompatible,
+                    stateKnown = env.keyMapperState != KeyMapperMappingsState.UNKNOWN
                 ),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+                LiveStateRules.keyMapper(env.keyMapperState)
+            ),
+            state = LiveStateRules.keyMapper(env.keyMapperState),
+            onManagedChange = onManageKeyMapperChange,
+            onOpen = { KeyMapperController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.OTHER,
+            installed = env.raOfflineProxyInstalled,
+            icon = R.drawable.ic_raofflineproxy_mono,
+            title = R.string.integration_raofflineproxy,
+            managed = manageRaOfflineProxy,
+            card = AppCardRules.given(
+                AppCardRules.raOfflineProxy(
+                    managed = manageRaOfflineProxy,
+                    providerAvailable = env.raOfflineProxyProviderAvailable,
+                    controlPermission = env.raOfflineProxyControlPermission,
+                    permissionCanBeAsked = env.raOfflineProxyRuntimePermissionSupported,
+                    batteryUnrestricted = env.raOfflineProxyBatteryUnrestricted,
+                    status = raOfflineProxyStatus,
+                    probeComplete = raOfflineProxyStatusProbeComplete
+                ),
+                LiveStateRules.raOfflineProxy(raOfflineProxyStatus)
+            ),
+            state = LiveStateRules.raOfflineProxy(raOfflineProxyStatus),
+            onManagedChange = {
+                onManageRaOfflineProxyChange(it)
+                if (it && managerEnabled) onServiceRefreshRequested()
+            },
+            onOpen = { RaOfflineProxyController.open(context) }
+        )
+    ).filter { it.kind in kinds }
+    val installed = apps.filter { it.installed }
+    val cardFocus = remember { List(apps.size) { FocusRequester() } }
+    fun choosesBuild(app: AppRow) =
+        app.title == R.string.home_syncthing_fork && env.syncthingTargets.size > 1
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("app_integrations_card"),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (installed.isEmpty()) NoAppCard(apps)
+        installed.forEachIndexed { index, app ->
+            // Going up from a button leads to the card above, like going down does.
+            val above = index - 1
+            AppCardView(
+                app = app,
+                cardFocus = cardFocus[index],
+                focusAbove = cardFocus.getOrNull(above)?.takeUnless { choosesBuild(installed[above]) },
+                onAction = { action ->
+                    when (action) {
+                        AppCardAction.OPEN -> app.onOpen()
+                        AppCardAction.ALLOW_CONTROL ->
+                            onRequestRaOfflineProxyControlPermissionRequested()
+                        AppCardAction.ALLOW_BATTERY -> onOpenRaOfflineProxySettingsRequested()
+                    }
+                }
+            )
+            if (choosesBuild(app)) {
+                SyncthingChoice(
+                    targets = env.syncthingTargets,
+                    selected = env.selectedSyncthingTarget,
+                    onSelect = onSelectSyncthing
+                )
+            }
+        }
+    }
+}
+
+/** The old and the new Syncthing-Fork can both be there while someone moves to the new one. */
+@Composable
+private fun SyncthingChoice(
+    targets: List<SyncthingController.Target>,
+    selected: SyncthingController.Target?,
+    onSelect: (SyncthingController.Target) -> Unit
+) {
+    SettingsCard(Modifier.testTag("syncthing_choice")) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                stringResource(R.string.syncthing_choice),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                stringResource(R.string.syncthing_choice_description),
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            SegmentedSelector(
+                segments = targets.map { Segment(it.packageName, it.displayName, "syncthing_${it.packageName}") },
+                selected = selected?.packageName,
+                onSelect = { name -> targets.firstOrNull { it.packageName == name }?.let(onSelect) },
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+    }
+}
 
-            supportedRows.forEachIndexed { index, row ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 64.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant
+private val AppCardShape = CardShape
+
+/**
+ * The whole card is the switch, for a finger and for A. "Open" is next to it,
+ * not inside it, and the D-pad reaches it with right.
+ */
+@Composable
+private fun AppCardView(
+    app: AppRow,
+    cardFocus: FocusRequester,
+    focusAbove: FocusRequester?,
+    onAction: (AppCardAction) -> Unit
+) {
+    val card = app.card
+    val title = stringResource(app.title)
+    val content = if (card.problem) OnProblemColor else MaterialTheme.colorScheme.onSurface
+    val quiet = if (card.problem) OnProblemColor else MaterialTheme.colorScheme.onSurfaceVariant
+    val buttonFocus = remember { FocusRequester() }
+    val hasButton = !card.problem || card.action != null
+    val switchUsable = card.switchShown && card.switchEnabled
+    val toggleDescription = stringResource(R.string.toggle_content_description, title)
+    val buttonModifier =
+        Modifier
+            .focusRequester(buttonFocus)
+            .then(if (switchUsable) Modifier else Modifier.focusRequester(cardFocus))
+            .focusProperties {
+                if (switchUsable) left = cardFocus
+                if (focusAbove != null) up = focusAbove
+            }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("app_card_${title.lowercase()}")
+            .then(
+                if (hasButton || card.switchShown) {
+                    Modifier
+                } else {
+                    Modifier.focusRequester(cardFocus).readable(AppCardShape)
+                }
+            )
+            .clip(AppCardShape)
+            .background(
+                if (card.problem) ProblemColor else MaterialTheme.colorScheme.surfaceContainer
+            )
+    ) {
+        if (card.switchShown) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .then(if (switchUsable) Modifier.focusRequester(cardFocus) else Modifier)
+                    .focusProperties { if (hasButton) right = buttonFocus }
+                    .focusRing(AppCardShape)
+                    .hintWhileFocused(
+                        if (app.managed) ControllerHint.TURN_OFF else ControllerHint.TURN_ON
+                    )
+                    .clip(AppCardShape)
+                    .toggleable(
+                        value = app.managed,
+                        enabled = card.switchEnabled,
+                        role = Role.Switch,
+                        onValueChange = feedbackChange(app.onManagedChange)
+                    )
+                    .semantics { contentDescription = toggleDescription }
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Icon(
+                painterResource(if (card.problem) R.drawable.ic_attention else app.icon),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
+                tint = if (card.problem) content else MaterialTheme.colorScheme.primary
+            )
+            Column(Modifier.weight(1f)) {
+                // On a problem card, only the problem matters.
+                TitleWithStatus(app.state.takeUnless { card.problem }.status()) {
+                    Text(
+                        title,
+                        modifier = Modifier.testTag("integration_title_$title"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = content
                     )
                 }
-                CompactSupportedAppRow(
-                    icon = row.icon,
-                    title = row.title,
-                    version = stringResource(R.string.not_installed),
-                    preserveIconColors = row.preserveIconColors
+                Text(
+                    stringResource(card.text.label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = quiet
+                )
+            }
+            val action = card.action
+            if (action != null) {
+                SmallButton(
+                    stringResource(
+                        if (action == AppCardAction.OPEN) R.string.open else R.string.app_card_allow
+                    ),
+                    onClick = { onAction(action) },
+                    modifier = buttonModifier,
+                    colors = problemButtonColors()
+                )
+            } else if (hasButton) {
+                val openDescription = stringResource(R.string.open_app, title)
+                QuietButton(
+                    stringResource(R.string.open),
+                    onClick = app.onOpen,
+                    modifier = buttonModifier.semantics { contentDescription = openDescription }
+                )
+            }
+            if (card.switchShown) {
+                // The card behind reacts; this only shows the state.
+                Switch(
+                    checked = app.managed,
+                    onCheckedChange = null,
+                    enabled = card.switchEnabled
                 )
             }
         }
@@ -399,60 +433,72 @@ internal fun IntegrationsCard(
 }
 
 @Composable
-private fun basicSyncStatusText(
-    stopped: Boolean,
-    stateApi: Boolean,
-    syncCounters: Boolean,
-    state: BasicSyncController.RemoteState?,
-    readinessProbeComplete: Boolean
-): String {
-    if (stopped) return stringResource(R.string.home_basicsync_stopped)
-    if (!stateApi) return stringResource(R.string.home_basicsync_legacy_status)
-    if (state == null) {
-        return stringResource(
-            if (readinessProbeComplete) {
-                R.string.home_basicsync_remote_control_required
-            } else {
-                R.string.checking
+private fun NoAppCard(apps: List<AppRow>) {
+    SettingsCard(Modifier.readable(AppCardShape).testTag("no_supported_app")) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                stringResource(R.string.no_supported_app),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                stringResource(R.string.no_supported_app_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            apps.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    pair.forEach { app ->
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                painterResource(app.icon),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                stringResource(app.title),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
+                }
             }
-        )
+        }
     }
-
-    val mode = stringResource(
-        when (state.mode) {
-            BasicSyncController.Mode.AUTO_MODE -> R.string.auto_mode
-            BasicSyncController.Mode.MANUAL_MODE_STARTED -> R.string.manual_mode
-            BasicSyncController.Mode.MANUAL_MODE_STOPPED -> R.string.manual_mode
-        }
-    )
-    val runState = stringResource(
-        when (state.runState) {
-            BasicSyncController.RunState.RUNNING -> R.string.running
-            BasicSyncController.RunState.NOT_RUNNING -> R.string.stopped
-            BasicSyncController.RunState.PAUSED -> R.string.paused
-            BasicSyncController.RunState.STARTING -> R.string.starting
-            BasicSyncController.RunState.STOPPING -> R.string.stopping
-            BasicSyncController.RunState.IMPORTING -> R.string.importing
-            BasicSyncController.RunState.EXPORTING -> R.string.exporting
-        }
-    )
-    val syncState =
-        if (syncCounters) {
-            when (basicSyncCompletionState(state)) {
-                SyncCompletionState.SYNCING -> stringResource(R.string.syncing)
-                SyncCompletionState.SYNCED -> stringResource(R.string.synced)
-                SyncCompletionState.UNKNOWN -> null
-            }
-        } else {
-            null
-        }
-    return listOfNotNull(mode, runState, syncState).joinToString(" · ")
 }
 
-/** Same readiness rule the Home row and the behavior summary always shared. */
-internal fun HomeEnvironment.raOfflineProxyReady(status: RaOfflineProxyStatus?): Boolean =
-    raOfflineProxyInstalled &&
-        raOfflineProxyProviderAvailable &&
-        raOfflineProxyControlPermission &&
-        raOfflineProxyBatteryUnrestricted &&
-        RaOfflineProxyController.isSupportedApiVersion(status?.version)
+private val AppCardText.label: Int
+    @StringRes get() =
+        when (this) {
+            AppCardText.LEFT_ALONE -> R.string.app_card_left_alone
+            AppCardText.CHECKING -> R.string.checking
+            AppCardText.DISCONNECTED -> R.string.app_card_disconnected
+            AppCardText.TURNED_OFF -> R.string.app_card_turned_off
+            AppCardText.PAUSED -> R.string.app_card_paused
+            AppCardText.STOPPED -> R.string.app_card_stopped
+            AppCardText.STOPPED_AFTER_QUEUE -> R.string.app_card_stopped_after_queue
+            AppCardText.STOPPED_BY_BROADCAST -> R.string.app_card_stopped_by_broadcast
+            AppCardText.ALREADY_DISCONNECTED -> R.string.app_card_already_disconnected
+            AppCardText.ALREADY_PAUSED -> R.string.app_card_already_paused
+            AppCardText.ALREADY_STOPPED -> R.string.app_card_already_stopped
+            AppCardText.KEY_MAPPER_TOO_OLD -> R.string.app_card_key_mapper_too_old
+            AppCardText.KEY_MAPPER_NOT_SEEN -> R.string.app_card_key_mapper_not_seen
+            AppCardText.BASIC_SYNC_TOO_OLD -> R.string.app_card_basicsync_too_old
+            AppCardText.BASIC_SYNC_NOT_STARTED -> R.string.app_card_basicsync_not_started
+            AppCardText.BASIC_SYNC_REMOTE_CONTROL -> R.string.app_card_basicsync_remote_control
+            AppCardText.PROXY_TOO_OLD -> R.string.app_card_proxy_too_old
+            AppCardText.PROXY_PERMISSION -> R.string.app_card_proxy_permission
+            AppCardText.PROXY_PERMISSION_REINSTALL -> R.string.app_card_proxy_reinstall
+            AppCardText.PROXY_BATTERY -> R.string.app_card_proxy_battery
+            AppCardText.PROXY_NO_ANSWER -> R.string.app_card_proxy_no_answer
+            AppCardText.PROXY_UNSUPPORTED -> R.string.app_card_proxy_unsupported
+        }

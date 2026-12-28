@@ -1,5 +1,6 @@
 package com.med.sleepmanager.ui.screens
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,44 +9,118 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
-import com.med.sleepmanager.ui.components.LinkRow
+import com.med.sleepmanager.rules.LiveStateRules
+import com.med.sleepmanager.rules.RadioTextRules
+import com.med.sleepmanager.rules.SleepEffect
+import com.med.sleepmanager.ui.components.AttentionCard
+import com.med.sleepmanager.ui.components.CardShape
+import com.med.sleepmanager.ui.components.LinkCard
+import com.med.sleepmanager.ui.components.LiveStatus
+import com.med.sleepmanager.ui.components.Segment
+import com.med.sleepmanager.ui.components.SegmentedSelector
 import com.med.sleepmanager.ui.components.SettingsCard
 import com.med.sleepmanager.ui.components.StepperRow
-import com.med.sleepmanager.ui.components.ToggleRow
+import com.med.sleepmanager.ui.components.TitleWithStatus
+import com.med.sleepmanager.ui.components.ToggleCard
+import com.med.sleepmanager.ui.components.status
 import com.med.sleepmanager.ui.controller.focusRing
+import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.state.HomeEnvironment
+import com.med.sleepmanager.ui.state.SleepManagerUiState
 
 /** The sections of the Sleep page. */
-internal enum class SleepCategory(
-    @StringRes val title: Int,
-    @StringRes val description: Int
-) {
-    WIRELESS(R.string.category_wireless, R.string.category_wireless_description),
-    RUNNING_GAME(R.string.category_running_game, R.string.category_running_game_description),
-    SAVE_SYNC(R.string.category_save_sync, R.string.category_save_sync_description),
-    INTEGRATIONS(R.string.category_integrations, R.string.category_integrations_description),
-    LID(R.string.category_lid, R.string.category_lid_description),
-    CONDITIONS(R.string.category_conditions, R.string.category_conditions_description);
+internal enum class SleepCategory {
+    WIRELESS,
+    RUNNING_GAME,
+    SAVE_SYNC,
+    INTEGRATIONS,
+    LID,
+    CONDITIONS;
+
+    val icon: Int
+        @DrawableRes get() =
+            when (this) {
+                WIRELESS -> R.drawable.ic_wifi
+                RUNNING_GAME -> R.drawable.ic_gamepad
+                SAVE_SYNC -> R.drawable.ic_sync
+                INTEGRATIONS -> R.drawable.ic_apps
+                LID -> R.drawable.ic_lid_lock
+                CONDITIONS -> R.drawable.ic_timer
+            }
+
+    @Composable
+    fun title(batterySaverSupported: Boolean): String =
+        stringResource(
+            when (this) {
+                WIRELESS ->
+                    if (batterySaverSupported) {
+                        R.string.category_wireless
+                    } else {
+                        R.string.category_wireless_only
+                    }
+                RUNNING_GAME -> R.string.category_running_game
+                SAVE_SYNC -> R.string.category_save_sync
+                INTEGRATIONS -> R.string.category_integrations
+                LID -> R.string.category_lid
+                CONDITIONS -> R.string.category_conditions
+            }
+        )
+
+    /** Only names what this device can do and, for apps, what is installed on it. */
+    @Composable
+    fun description(
+        uiState: SleepManagerUiState,
+        environment: HomeEnvironment,
+        batterySaverSupported: Boolean
+    ): String =
+        when (this) {
+            WIRELESS ->
+                stringResource(
+                    if (batterySaverSupported) {
+                        R.string.category_wireless_description
+                    } else {
+                        R.string.category_wireless_only_description
+                    }
+                )
+            RUNNING_GAME -> stringResource(R.string.category_running_game_description)
+            SAVE_SYNC ->
+                names(
+                    R.string.home_syncthing_fork to (environment.selectedSyncthingTarget != null),
+                    R.string.integration_basicsync to environment.basicSyncInstalled
+                )
+            INTEGRATIONS ->
+                names(
+                    R.string.integration_tailscale to environment.tailscaleInstalled,
+                    R.string.integration_jamesdsp to (environment.jamesDspTarget != null),
+                    R.string.integration_keymapper to environment.keyMapperInstalled,
+                    R.string.integration_raofflineproxy to environment.raOfflineProxyInstalled
+                ).ifEmpty { stringResource(R.string.category_integrations_none) }
+            LID -> stringResource(R.string.category_lid_description)
+            CONDITIONS -> conditionsSummary(uiState)
+        }
+
+    @Composable
+    private fun names(vararg apps: Pair<Int, Boolean>): String =
+        apps.filter { it.second }.map { stringResource(it.first) }.joinToString(", ")
 
     companion object {
         /** A section without any usable option on this device is not shown. */
@@ -62,63 +137,120 @@ internal enum class SleepCategory(
     }
 }
 
+/** What is set now, so the page only has to be opened to change it. */
+@Composable
+private fun conditionsSummary(uiState: SleepManagerUiState): String {
+    val delay = uiState.sleepDelayMs
+    val conditions =
+        listOf(
+            uiState.batteryConditionEnabled,
+            uiState.notChargingOnly,
+            uiState.scheduleEnabled,
+            uiState.batterySaverMode != AppPreferences.BATTERY_SAVER_IGNORE
+        ).count { it }
+    return stringResource(
+        R.string.category_conditions_summary,
+        if (delay == 0L) {
+            stringResource(R.string.delay_none)
+        } else {
+            stringResource(R.string.category_conditions_wait, delayLabel(delay))
+        },
+        if (conditions == 0) {
+            stringResource(R.string.category_conditions_none)
+        } else {
+            pluralStringResource(R.plurals.category_conditions_count, conditions, conditions)
+        }
+    )
+}
+
+internal val SleepManagerUiState.sleepDelayMs: Long
+    get() = if (customDelayEnabled) customDelayMs else sleepGraceMs
+
 @Composable
 internal fun SleepCategoryList(
     categories: List<SleepCategory>,
-    /** Null when the list is its own page and rows open the section. */
+    /** Null when the list is its own page and cards open the section. */
     selected: SleepCategory?,
+    uiState: SleepManagerUiState,
+    environment: HomeEnvironment,
+    batterySaverSupported: Boolean,
     onSelect: (SleepCategory) -> Unit
 ) {
-    if (selected == null) {
-        SettingsCard(Modifier.padding(bottom = 8.dp)) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                categories.forEach { category ->
-                    LinkRow(
-                        title = stringResource(category.title),
-                        subtitle = stringResource(category.description),
-                        onClick = { onSelect(category) },
-                        modifier = Modifier.testTag("category_${category.name.lowercase()}")
-                    )
+    Column(verticalArrangement = Arrangement.spacedBy(if (selected == null) 10.dp else 8.dp)) {
+        categories.forEach { category ->
+            val title = category.title(batterySaverSupported)
+            val description = category.description(uiState, environment, batterySaverSupported)
+            val modifier = Modifier.testTag("category_${category.name.lowercase()}")
+            if (selected == null) {
+                LinkCard(
+                    title = title,
+                    subtitle = description,
+                    onClick = { onSelect(category) },
+                    modifier = modifier,
+                    icon = category.icon,
+                    returnKey = category.name
+                )
+            } else {
+                CategoryTab(category, title, description, category == selected, modifier) {
+                    onSelect(category)
                 }
             }
         }
-        return
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        categories.forEach { category ->
-            val current = category == selected
-            val shape = RoundedCornerShape(16.dp)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("category_${category.name.lowercase()}")
-                    .focusRing(shape)
-                    .clip(shape)
-                    .background(
-                        if (current) MaterialTheme.colorScheme.tertiaryContainer else Color.Transparent
-                    )
-                    .selectable(
-                        selected = current,
-                        role = Role.Tab,
-                        onClick = feedbackClick { onSelect(category) }
-                    )
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    stringResource(category.title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium
-                )
-                Text(
-                    stringResource(category.description),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+}
+
+/** The same card next to the open section, marked instead of opened. */
+@Composable
+private fun CategoryTab(
+    category: SleepCategory,
+    title: String,
+    description: String,
+    current: Boolean,
+    modifier: Modifier,
+    onSelect: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .returnTarget(category.name)
+            .fillMaxWidth()
+            .focusRing(CardShape)
+            .clip(CardShape)
+            .background(if (current) colors.tertiaryContainer else colors.surfaceContainer)
+            .selectable(selected = current, role = Role.Tab, onClick = feedbackClick(onSelect))
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            painterResource(category.icon),
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = colors.primary
+        )
+        Column {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium
+            )
+            Text(
+                description,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant
+            )
         }
     }
+}
+
+/** The options of one section: a card each. */
+@Composable
+private fun OptionList(tag: String, content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) { content() }
 }
 
 @Composable
@@ -129,46 +261,75 @@ internal fun WirelessOptions(
     manageBluetooth: Boolean,
     batterySaverSupported: Boolean,
     manageBatterySaver: Boolean,
+    wifiOn: Boolean?,
+    bluetoothOn: Boolean?,
+    batterySaverOn: Boolean,
     onWifiChange: (Boolean) -> Unit,
     onBluetoothChange: (Boolean) -> Unit,
     onBatterySaverChange: (Boolean) -> Unit,
     onOpenDeviceCheck: () -> Unit
 ) {
-    SettingsCard(Modifier.testTag("wireless_options")) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            ToggleRow(
-                title = stringResource(R.string.wifi),
-                subtitle = stringResource(R.string.wireless_wifi_description),
-                checked = manageWifi,
-                onCheckedChange = onWifiChange,
-                enabled = wifiReady || manageWifi
+    OptionList("wireless_options") {
+        if (!wifiReady || !bluetoothReady) {
+            AttentionCard(
+                title = stringResource(R.string.wireless_needs_setup),
+                text = stringResource(R.string.wireless_needs_setup_description),
+                onClick = onOpenDeviceCheck
             )
-            ToggleRow(
-                title = stringResource(R.string.bluetooth),
-                subtitle = stringResource(R.string.wireless_bluetooth_description),
-                checked = manageBluetooth,
-                onCheckedChange = onBluetoothChange,
-                enabled = bluetoothReady || manageBluetooth
+        }
+        ToggleCard(
+            title = stringResource(R.string.wifi),
+            subtitle = radioText(manageWifi, wifiOn.takeIf { wifiReady }),
+            checked = manageWifi,
+            onCheckedChange = onWifiChange,
+            icon = R.drawable.ic_wifi,
+            enabled = wifiReady || manageWifi,
+            // Without its backend, the last known state may be an old one.
+            status = LiveStateRules.onOff(wifiOn.takeIf { wifiReady }).status()
+        )
+        ToggleCard(
+            title = stringResource(R.string.bluetooth),
+            subtitle = radioText(manageBluetooth, bluetoothOn.takeIf { bluetoothReady }),
+            checked = manageBluetooth,
+            onCheckedChange = onBluetoothChange,
+            icon = R.drawable.ic_bluetooth,
+            enabled = bluetoothReady || manageBluetooth,
+            status = LiveStateRules.onOff(bluetoothOn.takeIf { bluetoothReady }).status()
+        )
+        if (batterySaverSupported) {
+            ToggleCard(
+                title = stringResource(R.string.battery_saver),
+                subtitle = batterySaverText(manageBatterySaver, batterySaverOn),
+                checked = manageBatterySaver,
+                onCheckedChange = onBatterySaverChange,
+                icon = R.drawable.ic_battery,
+                status = LiveStateRules.onOff(batterySaverOn).status()
             )
-            if (batterySaverSupported) {
-                ToggleRow(
-                    title = stringResource(R.string.battery_saver),
-                    subtitle = stringResource(R.string.wireless_battery_saver_description),
-                    checked = manageBatterySaver,
-                    onCheckedChange = onBatterySaverChange
-                )
-            }
-            if (!wifiReady || !bluetoothReady) {
-                LinkRow(
-                    title = stringResource(R.string.wireless_needs_setup),
-                    subtitle = stringResource(R.string.wireless_needs_setup_description),
-                    onClick = onOpenDeviceCheck,
-                    icon = R.drawable.ic_attention
-                )
-            }
         }
     }
 }
+
+/** Says what will really happen: a radio that is off now is not turned on by waking up. */
+@Composable
+private fun radioText(managed: Boolean, on: Boolean?): String =
+    stringResource(
+        when (RadioTextRules.effect(managed, on, onDuringSleep = false)) {
+            SleepEffect.CHANGED_THEN_BACK -> R.string.radio_off_then_on
+            SleepEffect.ALREADY_THERE -> R.string.radio_already_off
+            SleepEffect.CHANGED_STATE_UNKNOWN -> R.string.radio_off_then_as_before
+            SleepEffect.LEFT_ALONE -> R.string.radio_left_alone
+        }
+    )
+
+@Composable
+private fun batterySaverText(managed: Boolean, on: Boolean): String =
+    stringResource(
+        when (RadioTextRules.effect(managed, on, onDuringSleep = true)) {
+            SleepEffect.ALREADY_THERE -> R.string.battery_saver_already_on
+            SleepEffect.LEFT_ALONE -> R.string.radio_left_alone
+            else -> R.string.battery_saver_on_then_off
+        }
+    )
 
 @Composable
 internal fun RunningGameOptions(
@@ -185,92 +346,80 @@ internal fun RunningGameOptions(
     onProtectFromCleanerChange: (Boolean) -> Unit,
     onChooseApps: () -> Unit
 ) {
-    SettingsCard(Modifier.testTag("running_game_options")) {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            ToggleRow(
-                title = stringResource(R.string.pause_game),
-                subtitle = stringResource(R.string.pause_game_description),
-                checked = pauseSound,
-                onCheckedChange = onPauseSoundChange
-            )
-            if (statusBarFixSupported) {
-                ToggleRow(
-                    title = stringResource(R.string.restore_full_screen),
-                    subtitle = stringResource(R.string.restore_full_screen_description),
-                    checked = statusBarFix,
-                    onCheckedChange = onStatusBarFixChange
-                )
-            }
-            ToggleRow(
-                title = stringResource(R.string.warn_blocked),
-                subtitle = stringResource(R.string.warn_blocked_description),
-                checked = warnWhenBlocked,
-                onCheckedChange = onWarnWhenBlockedChange
-            )
-            if (cleanerActive) {
-                ToggleRow(
-                    title = stringResource(R.string.protect_open_game),
-                    subtitle = stringResource(R.string.protect_open_game_description),
-                    checked = protectFromCleaner,
-                    onCheckedChange = onProtectFromCleanerChange
-                )
-            }
-            LinkRow(
-                title = stringResource(R.string.close_apps),
-                subtitle =
-                    if (appsToClose == 0) {
-                        stringResource(R.string.close_apps_none)
-                    } else {
-                        pluralStringResource(
-                            R.plurals.close_apps_count,
-                            appsToClose,
-                            appsToClose
-                        )
-                    },
-                onClick = onChooseApps,
-                modifier = Modifier.testTag("choose_apps_to_close")
+    OptionList("running_game_options") {
+        ToggleCard(
+            title = stringResource(R.string.pause_game),
+            subtitle = stringResource(R.string.pause_game_description),
+            checked = pauseSound,
+            onCheckedChange = onPauseSoundChange
+        )
+        if (statusBarFixSupported) {
+            ToggleCard(
+                title = stringResource(R.string.restore_full_screen),
+                subtitle = stringResource(R.string.restore_full_screen_description),
+                checked = statusBarFix,
+                onCheckedChange = onStatusBarFixChange
             )
         }
+        ToggleCard(
+            title = stringResource(R.string.warn_blocked),
+            subtitle = stringResource(R.string.warn_blocked_description),
+            checked = warnWhenBlocked,
+            onCheckedChange = onWarnWhenBlockedChange
+        )
+        if (cleanerActive) {
+            ToggleCard(
+                title = stringResource(R.string.protect_open_game),
+                subtitle = stringResource(R.string.protect_open_game_description),
+                checked = protectFromCleaner,
+                onCheckedChange = onProtectFromCleanerChange
+            )
+        }
+        LinkCard(
+            title = stringResource(R.string.close_apps),
+            subtitle =
+                if (appsToClose == 0) {
+                    stringResource(R.string.close_apps_none)
+                } else {
+                    pluralStringResource(R.plurals.close_apps_count, appsToClose, appsToClose)
+                },
+            onClick = onChooseApps,
+            modifier = Modifier.testTag("choose_apps_to_close")
+        )
     }
 }
 
 @Composable
 internal fun SaveSyncTiming(
-    available: Boolean,
+    basicSyncManaged: Boolean,
+    basicSyncRecent: Boolean,
     syncAroundSleep: Boolean,
     syncWhileSleeping: Boolean,
     onSyncAroundSleepChange: (Boolean) -> Unit,
     onSyncWhileSleepingChange: (Boolean) -> Unit
 ) {
-    SettingsCard {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            ToggleRow(
-                title = stringResource(R.string.sync_then_stop_sleep_wake),
-                subtitle = stringResource(
-                    if (available) {
-                        R.string.sync_then_stop_sleep_wake_description
-                    } else {
-                        R.string.advanced_sync_unavailable
-                    }
-                ),
-                checked = syncAroundSleep,
-                enabled = available,
-                onCheckedChange = onSyncAroundSleepChange
-            )
-            ToggleRow(
-                title = stringResource(R.string.periodic_sync_while_sleeping),
-                subtitle = stringResource(
-                    if (available) {
-                        R.string.periodic_sync_while_sleeping_description
-                    } else {
-                        R.string.advanced_sync_unavailable
-                    }
-                ),
-                checked = syncWhileSleeping,
-                enabled = available,
-                onCheckedChange = onSyncWhileSleepingChange
-            )
-        }
+    val available = basicSyncManaged && basicSyncRecent
+    val missing =
+        if (basicSyncRecent) R.string.advanced_sync_turn_on else R.string.advanced_sync_unavailable
+    OptionList("save_sync_timing") {
+        ToggleCard(
+            title = stringResource(R.string.sync_then_stop_sleep_wake),
+            subtitle = stringResource(
+                if (available) R.string.sync_then_stop_sleep_wake_description else missing
+            ),
+            checked = syncAroundSleep,
+            enabled = available,
+            onCheckedChange = onSyncAroundSleepChange
+        )
+        ToggleCard(
+            title = stringResource(R.string.periodic_sync_while_sleeping),
+            subtitle = stringResource(
+                if (available) R.string.periodic_sync_while_sleeping_description else missing
+            ),
+            checked = syncWhileSleeping,
+            enabled = available,
+            onCheckedChange = onSyncWhileSleepingChange
+        )
     }
 }
 
@@ -327,6 +476,9 @@ internal fun ConditionOptions(
     scheduleEnabled: Boolean,
     scheduleStartMinutes: Int,
     scheduleEndMinutes: Int,
+    batteryPercent: Int?,
+    charging: Boolean,
+    batterySaverOn: Boolean,
     onDelayChange: (Long) -> Unit,
     onBatteryConditionEnabledChange: (Boolean) -> Unit,
     onBatteryBelowPercentChange: (Int) -> Unit,
@@ -336,8 +488,8 @@ internal fun ConditionOptions(
     onScheduleStartChange: (Int) -> Unit,
     onScheduleEndChange: (Int) -> Unit
 ) {
-    SettingsCard(Modifier.testTag("condition_options")) {
-        Column(Modifier.padding(vertical = 4.dp)) {
+    OptionList("condition_options") {
+        SettingsCard {
             StepperRow(
                 title = stringResource(R.string.delay_title),
                 subtitle = stringResource(R.string.delay_description),
@@ -345,107 +497,135 @@ internal fun ConditionOptions(
                 canDecrease = delayMs > SleepDelays.steps.first(),
                 canIncrease = delayMs < SleepDelays.steps.last(),
                 onStep = { onDelayChange(SleepDelays.next(delayMs, it)) },
-                tag = "delay"
+                tag = "delay",
+                whole = true
             )
-            ToggleRow(
-                title = stringResource(R.string.condition_battery),
-                subtitle = stringResource(
-                    if (batteryConditionEnabled) {
-                        R.string.condition_battery_on
-                    } else {
-                        R.string.condition_battery_off
-                    }
-                ),
-                checked = batteryConditionEnabled,
-                onCheckedChange = onBatteryConditionEnabledChange
-            )
-            if (batteryConditionEnabled) {
-                StepperRow(
-                    title = stringResource(R.string.condition_battery_below),
-                    subtitle = null,
-                    value = stringResource(R.string.stats_percent_int_value, batteryBelowPercent),
-                    canDecrease = batteryBelowPercent > 10,
-                    canIncrease = batteryBelowPercent < 90,
-                    onStep = {
-                        onBatteryBelowPercentChange((batteryBelowPercent + it * 10).coerceIn(10, 90))
-                    },
-                    tag = "battery_threshold"
-                )
-            }
-            ToggleRow(
-                title = stringResource(R.string.condition_unplugged),
-                subtitle = stringResource(
-                    if (notChargingOnly) {
-                        R.string.condition_unplugged_on
-                    } else {
-                        R.string.condition_unplugged_off
-                    }
-                ),
-                checked = notChargingOnly,
-                onCheckedChange = onNotChargingOnlyChange
-            )
-            ToggleRow(
-                title = stringResource(R.string.condition_hours),
-                subtitle = stringResource(
-                    if (scheduleEnabled) R.string.condition_hours_on else R.string.condition_hours_off
-                ),
-                checked = scheduleEnabled,
-                onCheckedChange = onScheduleEnabledChange
-            )
-            if (scheduleEnabled) {
-                StepperRow(
-                    title = stringResource(R.string.condition_from),
-                    subtitle = null,
-                    value = formatTime(scheduleStartMinutes),
-                    canDecrease = true,
-                    canIncrease = true,
-                    onStep = { onScheduleStartChange(stepSchedule(scheduleStartMinutes, it)) },
-                    tag = "schedule_from"
-                )
-                StepperRow(
-                    title = stringResource(R.string.condition_to),
-                    subtitle = null,
-                    value = formatTime(scheduleEndMinutes),
-                    canDecrease = true,
-                    canIncrease = true,
-                    onStep = { onScheduleEndChange(stepSchedule(scheduleEndMinutes, it)) },
-                    tag = "schedule_to"
-                )
-            }
-            BatterySaverCondition(batterySaverMode, onBatterySaverModeChange)
         }
+        ToggleCard(
+            title = stringResource(R.string.condition_battery),
+            subtitle = stringResource(
+                if (batteryConditionEnabled) R.string.condition_battery_on else R.string.condition_battery_off
+            ),
+            checked = batteryConditionEnabled,
+            onCheckedChange = onBatteryConditionEnabledChange,
+            status =
+                batteryPercent?.let {
+                    LiveStatus(
+                        stringResource(R.string.live_battery_level, it),
+                        active = it < batteryBelowPercent
+                    )
+                },
+            content =
+                if (batteryConditionEnabled) {
+                    {
+                        StepperRow(
+                            title = stringResource(R.string.condition_battery_below),
+                            subtitle = null,
+                            value = stringResource(R.string.stats_percent_int_value, batteryBelowPercent),
+                            canDecrease = batteryBelowPercent > 10,
+                            canIncrease = batteryBelowPercent < 90,
+                            onStep = {
+                                onBatteryBelowPercentChange(
+                                    (batteryBelowPercent + it * 10).coerceIn(10, 90)
+                                )
+                            },
+                            tag = "battery_threshold"
+                        )
+                    }
+                } else {
+                    null
+                }
+        )
+        ToggleCard(
+            title = stringResource(R.string.condition_unplugged),
+            subtitle = stringResource(
+                if (notChargingOnly) R.string.condition_unplugged_on else R.string.condition_unplugged_off
+            ),
+            checked = notChargingOnly,
+            onCheckedChange = onNotChargingOnlyChange,
+            status = LiveStateRules.power(charging).status()
+        )
+        ToggleCard(
+            title = stringResource(R.string.condition_hours),
+            subtitle = stringResource(
+                if (scheduleEnabled) R.string.condition_hours_on else R.string.condition_hours_off
+            ),
+            checked = scheduleEnabled,
+            onCheckedChange = onScheduleEnabledChange,
+            content =
+                if (scheduleEnabled) {
+                    {
+                        StepperRow(
+                            title = stringResource(R.string.condition_from),
+                            subtitle = null,
+                            value = formatTime(scheduleStartMinutes),
+                            canDecrease = true,
+                            canIncrease = true,
+                            onStep = { onScheduleStartChange(stepSchedule(scheduleStartMinutes, it)) },
+                            tag = "schedule_from"
+                        )
+                        StepperRow(
+                            title = stringResource(R.string.condition_to),
+                            subtitle = null,
+                            value = formatTime(scheduleEndMinutes),
+                            canDecrease = true,
+                            canIncrease = true,
+                            onStep = { onScheduleEndChange(stepSchedule(scheduleEndMinutes, it)) },
+                            tag = "schedule_to"
+                        )
+                    }
+                } else {
+                    null
+                }
+        )
+        BatterySaverCondition(batterySaverMode, batterySaverOn, onBatterySaverModeChange)
     }
 }
 
 @Composable
-private fun BatterySaverCondition(mode: String, onChange: (String) -> Unit) {
-    Column(
-        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            stringResource(R.string.condition_battery_saver),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                R.string.condition_any to AppPreferences.BATTERY_SAVER_IGNORE,
-                R.string.condition_when_on to AppPreferences.BATTERY_SAVER_ON,
-                R.string.condition_when_off to AppPreferences.BATTERY_SAVER_OFF
-            ).forEach { (label, value) ->
-                val text = stringResource(label)
-                val description = stringResource(R.string.battery_saver_option, text)
-                FilterChip(
-                    selected = mode == value,
-                    onClick = feedbackClick { onChange(value) },
-                    label = { Text(text) },
-                    modifier = Modifier
-                        .testTag("battery_saver_mode_$value")
-                        .focusRing(RoundedCornerShape(10.dp))
-                        .semantics { contentDescription = description }
+private fun BatterySaverCondition(mode: String, on: Boolean, onChange: (String) -> Unit) {
+    SettingsCard {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            TitleWithStatus(LiveStateRules.onOff(on).status()) {
+                Text(
+                    stringResource(R.string.condition_battery_saver),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium
                 )
             }
+            Text(
+                stringResource(
+                    when (mode) {
+                        AppPreferences.BATTERY_SAVER_ON -> R.string.condition_battery_saver_when_on
+                        AppPreferences.BATTERY_SAVER_OFF -> R.string.condition_battery_saver_when_off
+                        else -> R.string.condition_battery_saver_any
+                    }
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            SegmentedSelector(
+                segments =
+                    listOf(
+                        R.string.condition_any to AppPreferences.BATTERY_SAVER_IGNORE,
+                        R.string.condition_when_on to AppPreferences.BATTERY_SAVER_ON,
+                        R.string.condition_when_off to AppPreferences.BATTERY_SAVER_OFF
+                    ).map { (label, value) ->
+                        val text = stringResource(label)
+                        Segment(
+                            value = value,
+                            label = text,
+                            tag = "battery_saver_mode_$value",
+                            description = stringResource(R.string.battery_saver_option, text)
+                        )
+                    },
+                selected = mode,
+                onSelect = onChange,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
         }
     }
 }

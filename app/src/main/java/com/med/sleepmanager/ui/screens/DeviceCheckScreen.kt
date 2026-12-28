@@ -1,5 +1,6 @@
 package com.med.sleepmanager.ui.screens
 
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,14 +37,16 @@ import com.med.sleepmanager.rules.DeviceCheckId
 import com.med.sleepmanager.rules.DeviceCheckItem
 import com.med.sleepmanager.rules.DeviceCheckRules
 import com.med.sleepmanager.rules.DeviceCheckStatus
+import com.med.sleepmanager.ui.components.OnProblemColor
+import com.med.sleepmanager.ui.components.ProblemColor
 import com.med.sleepmanager.ui.components.SettingsCard
 import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.controller.readable
+import com.med.sleepmanager.ui.controller.returnTarget
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.state.HomeEnvironment
 
 /** Soft amber with dark text, readable on light and dark cards alike. */
-private val ProblemColor = Color(0xFFFFDDB3)
 
 internal fun deviceCheckItems(
     environment: HomeEnvironment,
@@ -99,7 +102,13 @@ private val DeviceCheckId.texts: CheckTexts
             CheckTexts(R.string.check_alarms, R.string.check_alarms_ok, R.string.check_alarms_problem)
         DeviceCheckId.UNUSED_APP_RESTRICTIONS ->
             CheckTexts(
-                R.string.check_unused, R.string.check_unused_ok, R.string.check_unused_problem,
+                R.string.check_unused, R.string.check_unused_ok,
+                // The same switch, under the name each Android version gives it.
+                when {
+                    Build.VERSION.SDK_INT >= 33 -> R.string.check_unused_problem
+                    Build.VERSION.SDK_INT >= 31 -> R.string.check_unused_problem_12
+                    else -> R.string.check_unused_problem_11
+                },
                 R.string.check_open_settings
             )
         DeviceCheckId.SYSTEM_ACCESS ->
@@ -187,7 +196,7 @@ internal fun DeviceCheckPage(
 private fun CheckRow(item: DeviceCheckItem, onFix: (DeviceCheckId) -> Unit) {
     val ok = item.status == DeviceCheckStatus.OK
     val texts = item.id.texts
-    val content = if (ok) MaterialTheme.colorScheme.onSurface else OnBlockedColor
+    val content = if (ok) MaterialTheme.colorScheme.onSurface else OnProblemColor
     val shape = RoundedCornerShape(16.dp)
     Row(
         modifier = Modifier
@@ -230,9 +239,11 @@ private fun CheckRow(item: DeviceCheckItem, onFix: (DeviceCheckId) -> Unit) {
             Row(Modifier.focusRing(CircleShape).padding(5.dp)) {
                 Button(
                     onClick = feedbackClick { onFix(item.id) },
-                    modifier = Modifier.testTag("fix_${item.id.name.lowercase()}"),
+                    modifier = Modifier
+                        .returnTarget(item.id.name)
+                        .testTag("fix_${item.id.name.lowercase()}"),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = OnBlockedColor,
+                        containerColor = OnProblemColor,
                         contentColor = Color.White
                     )
                 ) {

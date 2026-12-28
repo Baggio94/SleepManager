@@ -1,18 +1,18 @@
 package com.med.sleepmanager
 
+import android.Manifest
 import android.annotation.SuppressLint
-import android.app.admin.DevicePolicyManager
 import android.app.ActivityManager
 import android.app.AlarmManager
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
-import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.Manifest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,22 +24,24 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.Toast
-import java.util.concurrent.Executors
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.SystemBarStyle
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.StringRes
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.core.content.IntentCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.data.SleepCycleStore
@@ -48,32 +50,32 @@ import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.RadioController
 import com.med.sleepmanager.diagnostics.DiagnosticsBuilder
 import com.med.sleepmanager.integration.BasicSyncController
+import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.RaOfflineProxyController
-import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
+import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
 import com.med.sleepmanager.integration.connector.JamesDspConnector
 import com.med.sleepmanager.integration.connector.SyncthingConnector
-import com.med.sleepmanager.integration.HelperController
-import com.med.sleepmanager.integration.SyncthingController
-import com.med.sleepmanager.integration.TailscaleController
+import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
 import com.med.sleepmanager.protection.ClosedLidAdmin
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.qs.SleepManagerTileService
 import com.med.sleepmanager.service.SleepManagerService
+import com.med.sleepmanager.ui.components.AppMessages
+import com.med.sleepmanager.ui.components.LocalAppMessages
+import com.med.sleepmanager.ui.components.rememberClearOfEdges
 import com.med.sleepmanager.ui.controller.ControllerState
 import com.med.sleepmanager.ui.controller.LocalController
 import com.med.sleepmanager.ui.screens.SleepManagerScreen
-import com.med.sleepmanager.ui.state.SleepManagerUiState
 import com.med.sleepmanager.ui.state.LiveUiRefreshSnapshot
+import com.med.sleepmanager.ui.state.SleepManagerUiState
 import com.med.sleepmanager.ui.state.SleepManagerViewModel
 import com.med.sleepmanager.ui.theme.SleepManagerTheme
 import com.med.sleepmanager.update.UpdateCheckScheduler
 import com.med.sleepmanager.update.UpdateInstaller
 import java.io.File
-
-import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
@@ -358,7 +360,6 @@ class MainActivity : ComponentActivity() {
     private var pendingExternalNavigation = false
     private var pendingUpdateInstallPath: String? = null
     private var pendingPackageInstallerReturn = false
-    private var pendingHelperInstallerReturn = false
     internal var installerReturnToken: Int
         get() = uiState.installerReturnToken
         set(value) {
@@ -366,6 +367,7 @@ class MainActivity : ComponentActivity() {
         }
     internal var openUpdatesOnLaunch = false
     private val controller = ControllerState()
+    private val messages = AppMessages()
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -645,6 +647,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Says something inside the app; Android toasts are only for Android screens. */
+    private fun showMessage(@StringRes text: Int) = messages.show(getString(text))
+
     private fun handleHelperState(intent: Intent?) {
         if (
             intent?.action != HelperController.ACTION_STATE &&
@@ -753,6 +758,7 @@ class MainActivity : ComponentActivity() {
             AppPreferences.automaticUpdateChecks(this)
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyRecentsVisibility()
@@ -784,7 +790,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
-            CompositionLocalProvider(LocalController provides controller) {
+            CompositionLocalProvider(
+                LocalController provides controller,
+                LocalAppMessages provides messages,
+                LocalBringIntoViewSpec provides rememberClearOfEdges()
+            ) {
             SleepManagerTheme(
                 useSystemColors = useSystemColors
             ) {
@@ -853,13 +863,7 @@ class MainActivity : ComponentActivity() {
                             enabled &&
                             BasicSyncController.lastObservedState() == null
                         ) {
-                            Toast.makeText(
-                                this@MainActivity,
-                                getString(
-                                    R.string.home_basicsync_remote_control_required
-                                ),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            showMessage(R.string.app_card_basicsync_remote_control)
                         } else {
                             AppPreferences.setManageBasicSync(
                                 this@MainActivity,
@@ -996,8 +1000,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onOpenSystemSettingsRequested = {
                         launchExternalActivity(
-                            intent = Intent(Settings.ACTION_SETTINGS),
-                            failureMessage = "Unable to open Android settings"
+                            intent = Intent(Settings.ACTION_SETTINGS)
                         )
                     },
                     onHideFromRecentsChange = { hidden ->
@@ -1032,11 +1035,7 @@ class MainActivity : ComponentActivity() {
                                 .openBatteryOptimizationSettings(this@MainActivity)
                         ) {
                             pendingExternalNavigation = false
-                            Toast.makeText(
-                                this@MainActivity,
-                                "Unable to open RAOfflineProxy battery optimization settings",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            showMessage(R.string.message_settings_not_opened)
                         }
                     },
                     onOpenUnusedAppRestrictionsRequested = {
@@ -1110,6 +1109,12 @@ class MainActivity : ComponentActivity() {
                 if (pressed) controller.onPageShift?.invoke(1)
                 true
             }
+            in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                controller.movingFocus = true
+                // Android can still move the focus itself just after this returns.
+                window.decorView.post { controller.movingFocus = false }
+                super.dispatchKeyEvent(event)
+            }
             else -> super.dispatchKeyEvent(event)
         }
     }
@@ -1142,24 +1147,8 @@ class MainActivity : ComponentActivity() {
         basicSyncReadinessProbeComplete = false
 
         if (pendingPackageInstallerReturn) {
-            val helperInstallAttempt = pendingHelperInstallerReturn
             pendingPackageInstallerReturn = false
-            pendingHelperInstallerReturn = false
             installerReturnToken++
-
-            if (
-                helperInstallAttempt &&
-                !RadioController.directAvailable() &&
-                !HelperController.isInstalled(this)
-            ) {
-                Toast.makeText(
-                    this,
-                    getString(
-                        R.string.about_helper_install_anyway_reminder
-                    ),
-                    Toast.LENGTH_LONG
-                ).show()
-            }
         }
 
         pendingUpdateInstallPath?.let { apkPath ->
@@ -1167,11 +1156,8 @@ class MainActivity : ComponentActivity() {
             if (UpdateInstaller.canRequestPackageInstalls(this)) {
                 launchVerifiedUpdateInstaller(apkPath)
             } else {
-                Toast.makeText(
-                    this,
-                    "Install unknown apps permission was not enabled",
-                    Toast.LENGTH_LONG
-                ).show()
+                // The page that asked for it says what to do next.
+                installerReturnToken++
             }
         }
 
@@ -1180,11 +1166,7 @@ class MainActivity : ComponentActivity() {
             val granted = isClosedLidAdminActive()
             AppPreferences.setManageClosedLidProtection(this, granted)
             if (!granted) {
-                Toast.makeText(
-                    this,
-                    "Closed-lid protection permission was not enabled",
-                    Toast.LENGTH_SHORT
-                ).show()
+                showMessage(R.string.message_lid_not_allowed)
             }
             activityRefreshToken++
         }
@@ -1205,17 +1187,8 @@ class MainActivity : ComponentActivity() {
                 customDelayEnabledState = true
                 AppPreferences.setSleepGraceMs(this, 0L)
                 sleepGraceMsState = 0L
-                Toast.makeText(
-                    this,
-                    "Precise custom delay enabled",
-                    Toast.LENGTH_SHORT
-                ).show()
             } else {
-                Toast.makeText(
-                    this,
-                    "Precise timing permission is required for Custom delay",
-                    Toast.LENGTH_LONG
-                ).show()
+                showMessage(R.string.message_alarms_not_allowed)
             }
             activityRefreshToken++
         }
@@ -1402,11 +1375,7 @@ class MainActivity : ComponentActivity() {
         }
 
         if (!LidMonitor.isSupported()) {
-            Toast.makeText(
-                this,
-                "Compatible lid sensor not detected",
-                Toast.LENGTH_SHORT
-            ).show()
+            showMessage(R.string.message_lid_sensor_missing)
             return
         }
 
@@ -1451,11 +1420,7 @@ class MainActivity : ComponentActivity() {
             AppPreferences.manageClosedLidProtection(this) &&
             (!LidMonitor.isSupported() || !isClosedLidAdminActive())
         ) {
-            Toast.makeText(
-                this,
-                "Enable closed-lid protection permission first",
-                Toast.LENGTH_LONG
-            ).show()
+            showMessage(R.string.message_lid_not_allowed)
             return
         }
 
@@ -1470,14 +1435,11 @@ class MainActivity : ComponentActivity() {
             DiagnosticsStateStore.recordEvent(this, "SleepManager enabled")
             SleepManagerTileService.requestRefresh(this)
         } catch (t: Throwable) {
+            Log.e("SleepManager", "Unable to start the service", t)
             AppPreferences.setEnabled(this, false)
             managerEnabledState = false
             SleepManagerTileService.requestRefresh(this)
-            Toast.makeText(
-                this,
-                "Unable to start: ${t.javaClass.simpleName}",
-                Toast.LENGTH_LONG
-            ).show()
+            showMessage(R.string.message_not_started)
         }
     }
 
@@ -1525,16 +1487,14 @@ class MainActivity : ComponentActivity() {
 
     private fun launchExternalActivity(
         intent: Intent,
-        failureMessage: String? = null
+        @StringRes failureMessage: Int = R.string.message_settings_not_opened
     ) {
         pendingExternalNavigation = true
         runCatching {
             startActivity(intent)
         }.onFailure {
             pendingExternalNavigation = false
-            failureMessage?.let { message ->
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-            }
+            showMessage(failureMessage)
         }
     }
 
@@ -1567,18 +1527,14 @@ class MainActivity : ComponentActivity() {
             startActivity(intent)
         }.onFailure {
             pendingExactAlarmEnable = false
-            Toast.makeText(
-                this,
-                "Open Alarms & reminders and allow SleepManager",
-                Toast.LENGTH_LONG
-            ).show()
+            showMessage(R.string.message_alarms_not_allowed)
         }
     }
 
     internal fun openReleaseUrl(url: String) {
         launchExternalActivity(
             intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)),
-            failureMessage = "No app is available to open this link"
+            failureMessage = R.string.message_no_browser
         )
     }
 
@@ -1587,21 +1543,11 @@ class MainActivity : ComponentActivity() {
             intent = Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:$packageName")
-            ),
-            failureMessage = "Unable to open Android app info"
+            )
         )
     }
 
     internal fun openBatteryOptimizationSettings() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            Toast.makeText(
-                this,
-                "Battery optimization is not available on this Android version",
-                Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-
         val powerManager =
             getSystemService(Context.POWER_SERVICE) as? PowerManager
         val alreadyExempt =
@@ -1618,22 +1564,13 @@ class MainActivity : ComponentActivity() {
             }
 
         launchExternalActivity(
-            intent = intent,
-            failureMessage = "Unable to open battery optimization settings"
+            intent = intent
         )
     }
 
     internal fun openHelperBatteryOptimizationSettings() {
         if (!HelperController.isInstalled(this)) {
-            Toast.makeText(
-                this,
-                "Install Helper first.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            showMessage(R.string.message_install_helper_first)
             return
         }
 
@@ -1648,8 +1585,7 @@ class MainActivity : ComponentActivity() {
             }
 
         launchExternalActivity(
-            intent = intent,
-            failureMessage = "Unable to open Helper battery optimization settings"
+            intent = intent
         )
     }
 
@@ -1661,9 +1597,10 @@ class MainActivity : ComponentActivity() {
         runCatching {
             startActivity(specialAccess)
         }.onSuccess {
+            // Shown over the Android settings, where an in-app message cannot be.
             Toast.makeText(
                 this,
-                "Allow Helper in Wi-Fi control.",
+                getString(R.string.toast_allow_helper_wifi),
                 Toast.LENGTH_LONG
             ).show()
         }.onFailure {
@@ -1678,11 +1615,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(fallback)
             }.onFailure {
                 pendingExternalNavigation = false
-                Toast.makeText(
-                    this,
-                    "Allow Helper in Settings → Wi-Fi control.",
-                    Toast.LENGTH_LONG
-                ).show()
+                showMessage(R.string.message_helper_wifi)
             }
         }
     }
@@ -1713,19 +1646,14 @@ class MainActivity : ComponentActivity() {
     internal fun installVerifiedUpdate(apkPath: String) {
         val apk = File(apkPath)
         if (!apk.isFile) {
-            Toast.makeText(
-                this,
-                "Verified update APK is no longer available",
-                Toast.LENGTH_LONG
-            ).show()
+            showMessage(R.string.message_update_gone)
             return
         }
 
         if (!UpdateInstaller.canRequestPackageInstalls(this)) {
             pendingUpdateInstallPath = apkPath
             launchExternalActivity(
-                intent = UpdateInstaller.unknownSourcesIntent(this),
-                failureMessage = "Unable to open Install unknown apps settings"
+                intent = UpdateInstaller.unknownSourcesIntent(this)
             )
             return
         }
@@ -1733,30 +1661,28 @@ class MainActivity : ComponentActivity() {
         launchVerifiedUpdateInstaller(apkPath)
     }
 
+    private fun isHelperApk(apkPath: String): Boolean =
+        File(apkPath).name.startsWith("SleepManager-Helper-")
+
     private fun launchVerifiedUpdateInstaller(apkPath: String) {
         val apk = File(apkPath)
         if (!apk.isFile) {
-            Toast.makeText(
-                this,
-                "Verified update APK is no longer available",
-                Toast.LENGTH_LONG
-            ).show()
+            showMessage(R.string.message_update_gone)
             return
         }
 
         pendingPackageInstallerReturn = true
-        pendingHelperInstallerReturn =
-            apk.name.startsWith("SleepManager-Helper-")
-        if (pendingHelperInstallerReturn) {
+        if (isHelperApk(apkPath)) {
+            // Shown over the Android installer.
             Toast.makeText(
                 this,
-                "Older-app warning? More details → Install anyway.",
+                getString(R.string.toast_older_app_warning),
                 Toast.LENGTH_LONG
             ).show()
         }
         launchExternalActivity(
             intent = UpdateInstaller.installIntent(this, apk),
-            failureMessage = "Unable to open Android's package installer"
+            failureMessage = R.string.message_installer_not_opened
         )
     }
 
@@ -1790,7 +1716,7 @@ class MainActivity : ComponentActivity() {
         clipboard?.setPrimaryClip(
             ClipData.newPlainText("SleepManager log", diagnostics)
         )
-        Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show()
+        showMessage(R.string.message_log_copied)
     }
 
     private fun ensureServiceRunning() {

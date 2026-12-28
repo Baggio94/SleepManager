@@ -3,23 +3,27 @@ package com.med.sleepmanager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
-import androidx.compose.ui.graphics.asAndroidBitmap
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.med.sleepmanager.data.AppPreferences
@@ -34,6 +38,8 @@ import com.med.sleepmanager.service.SleepManagerService
 import java.io.File
 import java.io.FileInputStream
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -109,6 +115,38 @@ class BatteryHistoryUiTest {
         saveScreenshot("history-7d-selected.png")
     }
 
+    /** With a few hours recorded, 24 hours and 7 days show the very same chart. */
+    @Test
+    fun historyChart_stillSelectsAfterChangingRange_withAShortHistory() {
+        BehaviorHistoryStore.clear(context)
+        seedToday()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("nav_stats")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_stats").performClick()
+        waitForChart()
+
+        listOf("history_range_week", "history_range_day").forEach { range ->
+            composeRule.onNodeWithTag(range).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val latest = selectionText()
+
+            composeRule.onNodeWithTag("history_chart").performScrollTo().performTouchInput {
+                click(Offset(width * 0.3f, height * 0.3f))
+            }
+            composeRule.waitForIdle()
+            val tapped = selectionText()
+            assertNotEquals("$range: a tap selects another period", latest, tapped)
+
+            composeRule.onNodeWithTag("history_chart").performTouchInput {
+                swipe(Offset(width * 0.3f, height * 0.3f), Offset(width * 0.95f, height * 0.3f))
+            }
+            composeRule.waitForIdle()
+            assertEquals("$range: a finger slides back to the last period", latest, selectionText())
+        }
+    }
+
     @Test
     fun historyChart_isExploredWithAController() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -165,6 +203,47 @@ class BatteryHistoryUiTest {
      * One continuous recording run per stretch, with a gap on the third day
      * (service stopped), docked charging sessions and blocked false wakes.
      */
+    private fun selectionText(): String =
+        composeRule.onNodeWithTag("history_selection").fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString()
+
+    private fun seedToday() {
+        val minute = 60_000L
+        val now = System.currentTimeMillis()
+        listOf(
+            Triple(300L, BehaviorState.STANDBY, BehaviorEvent.START),
+            Triple(200L, BehaviorState.AWAKE, BehaviorEvent.STATE_CHANGE),
+            Triple(100L, BehaviorState.STANDBY, BehaviorEvent.STATE_CHANGE),
+            Triple(2L, BehaviorState.STANDBY, BehaviorEvent.BATTERY)
+        ).forEachIndexed { index, (minutesAgo, state, event) ->
+            BehaviorHistoryStore.append(
+                context,
+                BehaviorObservation(
+                    sequence = index + 1L,
+                    runId = "today",
+                    wallTimeMs = now - minutesAgo * minute,
+                    elapsedTimeMs = (301 - minutesAgo) * minute,
+                    bootCount = 1,
+                    event = event,
+                    state = state,
+                    context = BehaviorContext(
+                        lidClosed = false,
+                        externalDisplayConnected = false,
+                        externalDisplayActive = false,
+                        externalPowerConnected = false
+                    ),
+                    battery = BehaviorBattery(
+                        percent = 90 - index,
+                        chargeUah = (90 - index) * 50_000L,
+                        capacityUah = 5_000_000L,
+                        source = "RAW_COUNTER",
+                        status = BatteryChargeStatus.DISCHARGING
+                    )
+                )
+            )
+        }
+    }
+
     private fun seedWeek() {
         val minute = 60_000L
         val now = System.currentTimeMillis()
