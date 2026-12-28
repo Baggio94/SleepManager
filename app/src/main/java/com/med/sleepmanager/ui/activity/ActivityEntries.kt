@@ -52,7 +52,7 @@ internal object ActivityEntries {
                         } else {
                             Sleep(group.startedAt).also {
                                 entries += it
-                                sleep = it
+                                sleep = it.takeUnless { group.skippedSleep }
                             }
                         }
                     target.before += group.steps

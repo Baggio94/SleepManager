@@ -148,4 +148,31 @@ class ActivityEntriesTest {
         assertEquals("Nothing changed: device is charging", entry.summary)
         assertFalse(entry.problem)
     }
+
+    @Test
+    fun aSkippedSleepIsNotJoinedToTheNextOne() {
+        val result =
+            entries(
+                10L to "Sleep skipped → device is charging",
+                12L to "Sleep skipped → device is charging",
+                14L to "Sleep → Wi-Fi off",
+                15L to "Wake → Wi-Fi restored to previous state"
+            )
+
+        assertEquals(listOf(14L, 12L, 10L).map { it * minute }, result.map { it.startedAt })
+        assertEquals(listOf(15L * minute, null, null), result.map { it.endedAt })
+        assertEquals("Wi-Fi turned off, restored on wake", result.first().summary)
+    }
+
+    @Test
+    fun aSkippedSleepIsNotEndedByALaterWake() {
+        val result =
+            entries(
+                10L to "Sleep skipped → device is charging",
+                40L to "Wake → BasicSync restored · RUNNING"
+            )
+
+        assertEquals(listOf(ActivityEntryKind.WAKE, ActivityEntryKind.SLEEP), result.map { it.kind })
+        assertNull(result.last().endedAt)
+    }
 }

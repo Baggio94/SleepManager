@@ -22,7 +22,11 @@ internal data class ActivityTimelineGroup(
     val startedAt: Long,
     val endedAt: Long,
     val steps: List<ActivityTimelineStep>
-)
+) {
+    /** The conditions were not met: nothing was changed, so no wake follows. */
+    val skippedSleep: Boolean
+        get() = steps.any { it.text.startsWith(ActivityTimelineBuilder.SKIPPED) }
+}
 
 /**
  * Converts the raw diagnostic event stream into a user-facing timeline.
@@ -52,7 +56,8 @@ internal object ActivityTimelineBuilder {
             val kind: ActivityTimelineKind,
             val startedAt: Long,
             var endedAt: Long,
-            val steps: MutableList<ActivityTimelineStep>
+            val steps: MutableList<ActivityTimelineStep>,
+            val skippedSleep: Boolean
         )
 
         val groups = mutableListOf<MutableGroup>()
@@ -64,11 +69,14 @@ internal object ActivityTimelineBuilder {
                 if (texts.isEmpty()) return@forEach
 
                 val kind = kindFor(event.message)
+                val skippedSleep = event.message.startsWith("Sleep skipped →")
                 val previous = groups.lastOrNull()
                 val group =
                     if (
                         previous != null &&
                         previous.kind == kind &&
+                        !skippedSleep &&
+                        !previous.skippedSleep &&
                         event.timestamp - previous.endedAt <= GROUP_GAP_MS
                     ) {
                         previous
@@ -77,7 +85,8 @@ internal object ActivityTimelineBuilder {
                             kind = kind,
                             startedAt = event.timestamp,
                             endedAt = event.timestamp,
-                            steps = mutableListOf()
+                            steps = mutableListOf(),
+                            skippedSleep = skippedSleep
                         ).also(groups::add)
                     }
 
