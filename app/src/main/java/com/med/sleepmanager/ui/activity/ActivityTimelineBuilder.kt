@@ -45,6 +45,7 @@ internal object ActivityTimelineBuilder {
     const val BACK_ON = " back on"
 
     const val SKIPPED = "Nothing changed: "
+    private const val WIFI_WAITS = "Wi-Fi stays on for up to 5 minutes"
     private val NOTHING = setOf(NOTHING_TO_TURN_OFF, NOTHING_TO_TURN_ON)
 
     fun build(
@@ -121,6 +122,10 @@ internal object ActivityTimelineBuilder {
 
     private fun kindFor(message: String): ActivityTimelineKind =
         when {
+            // Comes minutes later: it still belongs to the sleep that started before.
+            message.startsWith("Sleep → RAOfflineProxy wait ended") ->
+                ActivityTimelineKind.MAINTENANCE
+
             message == "Sleep" ||
                 message.startsWith("Sleep →") ||
                 message.startsWith("Sleep skipped →") ||
@@ -317,36 +322,45 @@ internal object ActivityTimelineBuilder {
                 return listOf("RAOfflineProxy stopped")
 
             message.startsWith("Sleep → RAOfflineProxy queue busy") ->
-                return listOf(
-                    "Waiting for RAOfflineProxy to finish",
-                    "Wi-Fi kept on"
-                )
+                return listOf("Waiting for RAOfflineProxy to finish", WIFI_WAITS)
 
             message.startsWith(
                 "Sleep → RAOfflineProxy STOP confirmation timed out"
             ) ->
+                return listOf("RAOfflineProxy did not stop in time", WIFI_WAITS)
+
+            message.startsWith("Sleep → RAOfflineProxy STOP not safely owned") ->
+                return listOf("RAOfflineProxy could not be stopped", WIFI_WAITS)
+
+            message.startsWith("Sleep → RAOfflineProxy wait ended") ->
                 return listOf(
-                    "RAOfflineProxy did not stop in time",
-                    "Wi-Fi kept on"
+                    if (message.endsWith("still stopping")) {
+                        "RAOfflineProxy took too long to stop"
+                    } else {
+                        "RAOfflineProxy took too long and was left running"
+                    }
                 )
 
             message.startsWith("Sleep → RAOfflineProxy status unavailable") ->
-                return listOf(
-                    "Waiting for RAOfflineProxy status",
-                    "Wi-Fi kept on"
-                )
+                return listOf("Waiting for RAOfflineProxy to answer", WIFI_WAITS)
 
             message.startsWith("Sleep → unsupported RAOfflineProxy") ->
-                return listOf(
-                    "RAOfflineProxy automation is not compatible",
-                    "Wi-Fi kept on"
-                )
+                return listOf("RAOfflineProxy was left running: this version is not supported")
 
             message.startsWith("Sleep → RAOfflineProxy not installed") ->
                 return listOf("RAOfflineProxy skipped")
 
             message.startsWith("Sleep → RAOfflineProxy unavailable") ->
-                return listOf("RAOfflineProxy unavailable")
+                return listOf(
+                    "RAOfflineProxy was left running: " +
+                        when {
+                            message.contains("permission is missing") ->
+                                "allow SleepManager to control it"
+                            message.contains("must be Unrestricted") ->
+                                "set its battery usage to Unrestricted"
+                            else -> "SleepManager could not control it"
+                        }
+                )
 
             message.startsWith("Sleep → Helper cycle mismatch") ->
                 return listOf("Wi-Fi and Bluetooth sleep action skipped")

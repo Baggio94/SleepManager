@@ -384,6 +384,8 @@ class SleepManagerService : Service() {
                             TAG,
                             "RAOfflineProxy gate complete -> applying sleep connectivity"
                         )
+                        // The gate can end minutes after the screen turned off.
+                        acquireSleepTransitionWakeLock()
                         applySleepConnectivity(
                             wifi = wifi,
                             bluetooth = bluetooth
@@ -2471,11 +2473,9 @@ class SleepManagerService : Service() {
             )
 
             // Never stop RAOfflineProxy when SleepManager cannot safely
-            // restore it. Preserve managed Wi-Fi for this sleep instead.
-            applySleepConnectivity(
-                wifi = false,
-                bluetooth = bluetooth
-            )
+            // restore it. Wi-Fi still turns off: nothing would ever end the
+            // wait, and the battery would drain for the whole sleep.
+            applySleepConnectivity(wifi, bluetooth)
             return
         }
 

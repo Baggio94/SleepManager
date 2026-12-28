@@ -163,6 +163,8 @@ internal object ActivityEntries {
             "was closed during sleep",
             "kept awake by",
             "still keeping the device awake",
-            "still pending"
+            "still pending",
+            "was left running",
+            "took too long"
         )
 }

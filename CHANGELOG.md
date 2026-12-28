@@ -46,6 +46,11 @@ On devices with direct system control:
 - The battery level in Stats and the battery used by a sleep have one decimal, when the device measures it finely enough.
 - When an app kept the device awake, SleepManager names it on Home and in a notification, and offers to pause its sound or close it during sleep. It never closes anything without being asked.
 
+### RAOfflineProxy
+- Wi-Fi no longer stays on for the whole sleep when SleepManager is not allowed to control RAOfflineProxy, which could empty the battery within days. RAOfflineProxy is left running and Wi-Fi turns off as chosen.
+- When RAOfflineProxy is busy or does not answer, SleepManager waits 5 minutes at most, then turns Wi-Fi off.
+- Activity says why RAOfflineProxy was left running and what to do.
+
 ### Recent apps
 - SleepManager now appears in recent apps like any other app and reopens where you left it.
 - **About → Settings → Hide from recent apps** brings the previous behavior back for devices that stop SleepManager when it is swiped away.

@@ -110,6 +110,58 @@ class ActivityTimelineBuilderTest {
     }
 
     @Test
+    fun aProxyThatCannotBeControlledSaysWhatToDo() {
+        fun text(reason: String) =
+            ActivityTimelineBuilder.build(
+                listOf(EventHistoryStore.Event(100L, "Sleep → RAOfflineProxy unavailable · $reason"))
+            ).single().steps.single().text
+
+        assertEquals(
+            "RAOfflineProxy was left running: allow SleepManager to control it",
+            text("RAOfflineProxy control permission is missing")
+        )
+        assertEquals(
+            "RAOfflineProxy was left running: set its battery usage to Unrestricted",
+            text("RAOfflineProxy battery usage must be Unrestricted")
+        )
+        assertEquals(
+            "RAOfflineProxy was left running: SleepManager could not control it",
+            text("RAOfflineProxy Automation API provider is unavailable")
+        )
+        assertTrue(ActivityEntries.isProblem(text("RAOfflineProxy control permission is missing")))
+    }
+
+    @Test
+    fun aProxyWaitThatEndsLateStaysInTheSameSleep() {
+        val minute = 60_000L
+        val entry =
+            ActivityEntries.from(
+                ActivityTimelineBuilder.build(
+                    listOf(
+                        EventHistoryStore.Event(minute, "Sleep → RAOfflineProxy queue busy · Wi-Fi kept available"),
+                        EventHistoryStore.Event(9 * minute, "Sleep → RAOfflineProxy wait ended · left running"),
+                        EventHistoryStore.Event(9 * minute + 100L, "Sleep → Wi-Fi off"),
+                        EventHistoryStore.Event(60 * minute, "Wake → Wi-Fi restored")
+                    )
+                )
+            ).single()
+
+        assertEquals(minute, entry.startedAt)
+        assertEquals(60 * minute, entry.endedAt)
+        assertEquals("RAOfflineProxy took too long and was left running", entry.summary)
+        assertEquals(
+            listOf(
+                "Waiting for RAOfflineProxy to finish",
+                "Wi-Fi stays on for up to 5 minutes",
+                "RAOfflineProxy took too long and was left running",
+                "Wi-Fi turned off",
+                "Wi-Fi back on"
+            ),
+            entry.steps.map { it.text }
+        )
+    }
+
+    @Test
     fun hidesTechnicalConfirmationButKeepsRawSequenceUseful() {
         val groups =
             ActivityTimelineBuilder.build(
