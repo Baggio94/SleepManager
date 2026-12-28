@@ -55,6 +55,7 @@ class RegressionTest {
     @Before
     fun resetState() {
         resetDisplay()
+        composeRule.activityRule.scenario.awaitDisplay()
         resetPreferences()
         targetContext.stopService(
             Intent(targetContext, SleepManagerService::class.java)
@@ -540,6 +541,7 @@ class RegressionTest {
     ) {
         shell("wm size ${widthPx}x${heightPx}")
         shell("wm density $densityDpi")
+        composeRule.activityRule.scenario.awaitDisplay(densityDpi)
 
         recreate()
     }

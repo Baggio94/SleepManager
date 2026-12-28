@@ -68,6 +68,7 @@ class BatteryHistoryUiTest {
         seedWeek()
         shell("wm size 1920x1080")
         shell("wm density 360")
+        composeRule.activityRule.scenario.awaitDisplay(densityDpi = 360)
         AppPreferences.setSetupComplete(context, true)
         composeRule.activityRule.scenario.recreate()
         composeRule.waitForIdle()

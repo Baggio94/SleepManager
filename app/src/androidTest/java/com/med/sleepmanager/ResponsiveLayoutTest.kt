@@ -97,6 +97,7 @@ class ResponsiveLayoutTest {
     private fun applyDisplay(widthPx: Int, heightPx: Int, densityDpi: Int) {
         shell("wm size ${widthPx}x$heightPx")
         shell("wm density $densityDpi")
+        composeRule.activityRule.scenario.awaitDisplay(densityDpi)
 
         composeRule.activityRule.scenario.recreate()
         composeRule.waitUntil(timeoutMillis = 10_000) {
