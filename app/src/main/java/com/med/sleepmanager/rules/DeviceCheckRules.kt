@@ -13,6 +13,8 @@ data class DeviceCheckFacts(
     val exactAlarmsAllowed: Boolean?,
     /** Null when the firmware has no background cleaner. */
     val cleanerProtected: Boolean?,
+    /** False while the cleaner is turned off: it is then no threat. */
+    val cleanerActive: Boolean,
     /** Null when unknown or absent; see [duraSpeedPresent]. */
     val duraSpeedOff: Boolean?,
     val duraSpeedPresent: Boolean,
@@ -62,7 +64,7 @@ object DeviceCheckRules {
 
             if (facts.directAccess) {
                 add(DeviceCheckId.SYSTEM_ACCESS, true)
-                add(DeviceCheckId.CLEANER, facts.cleanerProtected)
+                add(DeviceCheckId.CLEANER, facts.cleanerProtected.takeIf { it == true || facts.cleanerActive })
             } else {
                 add(DeviceCheckId.HELPER, facts.helperInstalled)
                 if (facts.helperInstalled) {
@@ -85,6 +87,15 @@ object DeviceCheckRules {
     /** What the page opens on, or null when everything is ready. */
     fun firstProblem(items: List<DeviceCheckItem>): DeviceCheckId? =
         items.firstOrNull { it.status == DeviceCheckStatus.FIX }?.id
+
+    /**
+     * Where the focus goes once [focused] is fixed, or null to leave it alone:
+     * it is still a problem, it was not one of these, or nothing is left.
+     */
+    fun nextAfterFix(items: List<DeviceCheckItem>, focused: String?): DeviceCheckId? {
+        val item = items.firstOrNull { it.id.name == focused } ?: return null
+        return if (item.status == DeviceCheckStatus.OK) firstProblem(items) else null
+    }
 
     fun problems(items: List<DeviceCheckItem>): Int =
         items.count { it.status == DeviceCheckStatus.FIX }

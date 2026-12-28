@@ -68,7 +68,7 @@ import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.feedbackChange
 import com.med.sleepmanager.ui.state.HomeEnvironment
 
-/** Save sync apps have their own section; everything else is an integration. */
+/** Sync apps have their own section; everything else is an integration. */
 internal enum class IntegrationKind { SAVE_SYNC, OTHER }
 
 private class AppRow(

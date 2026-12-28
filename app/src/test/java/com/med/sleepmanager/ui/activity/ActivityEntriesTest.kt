@@ -48,6 +48,27 @@ class ActivityEntriesTest {
     }
 
     @Test
+    fun sleepManagerOnScreenIsNotMentioned() {
+        val cancelled =
+            entries(
+                10L to "Sleep → SleepManager left running",
+                10L to "Pre-sleep sync → CANCELLED",
+                11L to "Wake"
+            ).single()
+        assertEquals("Pre-sleep sync cancelled", cancelled.summary)
+        assertEquals(
+            listOf("Pre-sleep sync cancelled", "Nothing to turn back on"),
+            cancelled.steps.map { it.text }
+        )
+
+        val alone = entries(10L to "Sleep → SleepManager left running", 11L to "Wake").single()
+        assertEquals("Nothing to turn off", alone.summary)
+
+        val game = entries(10L to "Sleep → Eden left running", 11L to "Wake").single()
+        assertEquals("Eden left running", game.summary)
+    }
+
+    @Test
     fun aProblemReplacesTheSummary() {
         val entry =
             entries(

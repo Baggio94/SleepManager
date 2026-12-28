@@ -67,6 +67,7 @@ internal fun deviceCheckItems(
             unusedAppRestrictionsOff = reliability?.unusedAppRestrictions.asOk(),
             exactAlarmsAllowed = environment.exactAlarmsAllowed.takeIf { usesExactAlarms },
             cleanerProtected = environment.backgroundCleaning?.selfProtected,
+            cleanerActive = environment.backgroundCleaning?.canCloseApps == true,
             duraSpeedOff =
                 when (environment.duraSpeed) {
                     DuraSpeed.State.ON -> false

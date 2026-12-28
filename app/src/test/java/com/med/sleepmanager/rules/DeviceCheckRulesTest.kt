@@ -16,6 +16,7 @@ class DeviceCheckRulesTest {
             unusedAppRestrictionsOff = true,
             exactAlarmsAllowed = null,
             cleanerProtected = null,
+            cleanerActive = true,
             duraSpeedOff = null,
             duraSpeedPresent = false,
             lidSensorReadable = null
@@ -47,6 +48,27 @@ class DeviceCheckRulesTest {
             items.first { it.id.group == DeviceCheckGroup.FIRMWARE }.id
         )
         assertEquals(2, DeviceCheckRules.problems(items))
+    }
+
+    @Test
+    fun aCleanerThatIsTurnedOffIsNotAProblem() {
+        val off = ready.copy(cleanerProtected = false, cleanerActive = false)
+        assertTrue(DeviceCheckId.CLEANER !in ids(off))
+        assertEquals(1, DeviceCheckRules.problems(DeviceCheckRules.items(off.copy(cleanerActive = true))))
+        assertTrue(DeviceCheckId.CLEANER in ids(off.copy(cleanerProtected = true)))
+    }
+
+    @Test
+    fun aFixedProblemLeadsToTheNextOne() {
+        fun next(facts: DeviceCheckFacts, focused: String?) =
+            DeviceCheckRules.nextAfterFix(DeviceCheckRules.items(facts), focused)
+
+        val left = ready.copy(cleanerProtected = false)
+        assertEquals(DeviceCheckId.CLEANER, next(left, "UNUSED_APP_RESTRICTIONS"))
+        assertEquals(null, next(left, "CLEANER"))
+        assertEquals(null, next(left, "WIRELESS"))
+        assertEquals(null, next(left, null))
+        assertEquals(null, next(ready, "UNUSED_APP_RESTRICTIONS"))
     }
 
     @Test

@@ -22,7 +22,9 @@ object BackgroundCleaning {
         val enabled: Boolean,
         /** The user asked the firmware to close the open app as well. */
         val closesOpenApp: Boolean,
-        val selfProtected: Boolean
+        val selfProtected: Boolean,
+        /** False when nothing on this device closes apps by itself right now. */
+        val canCloseApps: Boolean
     )
 
     /** Null when the firmware has no such cleaner. */
@@ -36,7 +38,9 @@ object BackgroundCleaning {
             closesOpenApp = read(context, KEY_CLOSES_OPEN_APP) == "1",
             selfProtected =
                 self in BackgroundCleaningRules.parse(read(context, KEY_IGNORED)) &&
-                    (!assistant || self in BackgroundCleaningRules.parse(read(context, KEY_ASSISTANT_KEEP)))
+                    (!assistant || self in BackgroundCleaningRules.parse(read(context, KEY_ASSISTANT_KEEP))),
+            // The assistant cleans on its own, whatever the system setting says.
+            canCloseApps = enabled == "1" || assistant
         )
     }
 

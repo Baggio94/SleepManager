@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
@@ -186,6 +188,8 @@ private fun Welcome(modifier: Modifier, content: Modifier) {
         ) {
             Text(
                 stringResource(R.string.setup_headline),
+                // On two lines, breaks between the two sentences.
+                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                 fontSize = 32.sp,
                 lineHeight = 37.sp,
                 letterSpacing = (-0.5).sp,

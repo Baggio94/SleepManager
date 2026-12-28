@@ -3,8 +3,8 @@
 ## 1.0.0 — Unreleased
 
 ### New interface
-- **App integrations** and **Save sync** show one card per installed app, with its current state and what happens to it during sleep. A missing permission or an outdated app stands out, with a button to fix it when there is one.
-- **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Running game, Save sync, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown, and descriptions only name what works on it.
+- **App integrations** and **Sync apps** show one card per installed app, with its current state and what happens to it during sleep. A missing permission or an outdated app stands out, with a button to fix it when there is one.
+- **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Game & apps, Sync apps, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown, and descriptions only name what works on it.
 - After a sleep on the charger, Home shows how much the battery gained.
 - **First launch** offers a recommended setup for the device in one press.
 - **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
@@ -16,7 +16,7 @@
 - **About** shows the version, updates, Device check and links. Options about the app are in **About → Settings**.
 - **Updates** install the Helper first, then SleepManager, from a single button. The download shows its progress, and a refused or cancelled install says what to do next.
 - Each sleep option has its own card. Wi-Fi, Bluetooth, Battery Saver and the conditions show their current state, and what is already off is described as staying off.
-- When both versions of Syncthing-Fork are installed, **Save sync** lets you choose which one to stop. Otherwise the installed one is used.
+- When both versions of Syncthing-Fork are installed, **Sync apps** lets you choose which one to stop. Otherwise the installed one is used.
 - Messages appear inside the app, in the same style, and say what to do when something fails.
 - Cards that open on the spot, in Stats and Activity, open and close smoothly, and the page moves to show them.
 - Pages adapt to wide, 4:3, square and vertical screens.

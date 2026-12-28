@@ -564,6 +564,16 @@ internal fun SleepManagerScreen(
                     when (subPage) {
                         SubPage.DEVICE_CHECK -> {
                             val doneFocus = remember { FocusRequester() }
+                            // The button that was just used is gone: on to the next one.
+                            LaunchedEffect(checkItems) {
+                                val next =
+                                    DeviceCheckRules.nextAfterFix(checkItems, focusMemory.current)
+                                if (controller.active && next != null) {
+                                    repeat(2) { awaitFrame() }
+                                    inputMode.requestInputMode(InputMode.Keyboard)
+                                    focusMemory.request(next.name)
+                                }
+                            }
                             PageHeader(deviceCheckTitle(checkItems)) {
                                 QuietButton(
                                     stringResource(R.string.done),

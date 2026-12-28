@@ -168,7 +168,8 @@ internal object ActivityTimelineBuilder {
             message.startsWith("SleepManager enabled • Quick Settings") ->
                 return listOf("SleepManager enabled from Quick Settings")
 
-            message == "Sleep" ->
+            // SleepManager itself was on screen: that tells the user nothing.
+            message == "Sleep" || message == "Sleep → SleepManager left running" ->
                 return listOf(NOTHING_TO_TURN_OFF)
 
             message == "Wake" ->
