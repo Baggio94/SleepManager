@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,6 +44,9 @@ import com.med.sleepmanager.ui.activity.ActivityTimelineBuilder
 import com.med.sleepmanager.ui.components.InfoCard
 import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.ProblemColor
+import com.med.sleepmanager.ui.components.UnfoldingChevron
+import com.med.sleepmanager.ui.components.UnfoldingContent
+import com.med.sleepmanager.ui.components.rememberUnfolding
 import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.focusRing
 import com.med.sleepmanager.ui.controller.hintWhileFocused
@@ -119,15 +121,19 @@ private fun EntryCard(
     val content = if (entry.problem) OnProblemColor else MaterialTheme.colorScheme.onSurface
     val quiet = if (entry.problem) OnProblemColor else MaterialTheme.colorScheme.onSurfaceVariant
     val hours = hours(context, entry)
+    val unfolding = rememberUnfolding()
 
     Column(
-        modifier = Modifier
+        modifier = unfolding.modifier
             .fillMaxWidth()
             .focusRing(EntryShape)
             .hintWhileFocused(if (open) ControllerHint.HIDE_DETAILS else ControllerHint.SHOW_DETAILS)
             .clip(EntryShape)
             .background(container)
-            .clickable(role = Role.Button, onClick = feedbackClick(onToggle))
+            .clickable(role = Role.Button, onClick = feedbackClick {
+                unfolding.follow(opening = !open)
+                onToggle()
+            })
             .testTag("activity_entry")
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
@@ -160,14 +166,9 @@ private fun EntryCard(
                 )
             }
             if (wide) Text(hours, style = MaterialTheme.typography.bodyMedium, color = quiet)
-            Icon(
-                painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp).rotate(if (open) 270f else 90f),
-                tint = content
-            )
+            UnfoldingChevron(open, tint = content)
         }
-        if (open) EntrySteps(context, entry, content, quiet)
+        UnfoldingContent(open) { EntrySteps(context, entry, content, quiet) }
     }
 }
 

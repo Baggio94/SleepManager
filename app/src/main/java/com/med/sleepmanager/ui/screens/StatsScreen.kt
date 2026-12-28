@@ -1,8 +1,5 @@
 package com.med.sleepmanager.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,14 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -31,18 +24,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -56,6 +45,9 @@ import com.med.sleepmanager.rules.BatteryPercentRules
 import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.ProblemColor
+import com.med.sleepmanager.ui.components.UnfoldingChevron
+import com.med.sleepmanager.ui.components.UnfoldingContent
+import com.med.sleepmanager.ui.components.rememberUnfolding
 import com.med.sleepmanager.ui.components.SmallButton
 import com.med.sleepmanager.ui.components.problemButtonColors
 import com.med.sleepmanager.ui.controller.ControllerHint
@@ -66,7 +58,6 @@ import com.med.sleepmanager.ui.controller.hintWhileFocused
 import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.ui.feedbackClick
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 private val TileShape = RoundedCornerShape(22.dp)
 
@@ -287,12 +278,8 @@ private fun StatsDetails(stats: BatterySleepStore.Stats) {
     val rate: @Composable (Double?) -> String = { value ->
         value?.let { stringResource(R.string.stats_percent_per_hour_value, formatDrainRate(it)) } ?: dash
     }
-    val whole = remember { BringIntoViewRequester() }
-    val scope = rememberCoroutineScope()
-    Column(
-        modifier = Modifier.bringIntoViewRequester(whole),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val unfolding = rememberUnfolding()
+    Column(unfolding.modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -303,14 +290,8 @@ private fun StatsDetails(stats: BatterySleepStore.Stats) {
                 .clip(TileShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .clickable(role = Role.Button, onClick = feedbackClick {
+                    unfolding.follow(opening = !open)
                     open = !open
-                    // What opens is below the screen: the page moves up to show it.
-                    if (open) {
-                        scope.launch {
-                            repeat(2) { withFrameNanos { } }
-                            whole.bringIntoView()
-                        }
-                    }
                 })
                 .testTag("stats_details")
                 .heightIn(min = 64.dp)
@@ -338,17 +319,11 @@ private fun StatsDetails(stats: BatterySleepStore.Stats) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Icon(
-                painterResource(R.drawable.ic_chevron),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp).rotate(if (open) -90f else 90f),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            UnfoldingChevron(open, tint = MaterialTheme.colorScheme.primary)
         }
-        // At its full height at once, so the page knows how far to move.
-        AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+        UnfoldingContent(open) {
             Column(
-                modifier = Modifier.testTag("stats_details_content"),
+                modifier = Modifier.padding(top = 10.dp).testTag("stats_details_content"),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 DetailGroup(

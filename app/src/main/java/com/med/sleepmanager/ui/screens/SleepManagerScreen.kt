@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -89,6 +90,8 @@ import com.med.sleepmanager.ui.components.AttentionCard
 import com.med.sleepmanager.ui.components.BottomNavigation
 import com.med.sleepmanager.ui.components.ClamshellOptionsCard
 import com.med.sleepmanager.ui.components.ControllerHints
+import com.med.sleepmanager.ui.components.LocalPageScroll
+import com.med.sleepmanager.ui.components.PageScroll
 import com.med.sleepmanager.ui.components.LocalAppMessages
 import com.med.sleepmanager.ui.components.QuietButton
 import com.med.sleepmanager.ui.components.SideNavigation
@@ -1096,19 +1099,21 @@ private fun ColumnScope.ScrollPage(
     state: ScrollState,
     content: @Composable ColumnScope.(Dp) -> Unit
 ) {
+    val page = remember(state) { PageScroll(state) }
     BoxWithConstraints(Modifier.weight(1f)) {
         val height = maxHeight - 12.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("main_list")
+                .onGloballyPositioned { page.viewport = it }
                 .controllerScroll(state)
                 .fadingEdges(state)
                 .verticalScroll(state)
                 .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            content(height)
+            CompositionLocalProvider(LocalPageScroll provides page) { content(height) }
         }
     }
 }

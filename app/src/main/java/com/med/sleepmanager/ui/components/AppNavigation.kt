@@ -1,6 +1,12 @@
 package com.med.sleepmanager.ui.components
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
@@ -62,6 +68,8 @@ import com.med.sleepmanager.ui.labelRes
 private val ItemShape = RoundedCornerShape(16.dp)
 
 internal val SideNavigationWidth = 84.dp
+
+private const val HINTS_MS = 220
 
 @Composable
 internal fun SideNavigation(
@@ -198,14 +206,24 @@ private fun NavigationItem(
     }
 }
 
-/** What the buttons do here. Only shown while a controller is in use. */
+/** What the buttons do here. Slides in when a controller is used, and out on touch. */
 @Composable
 internal fun ControllerHints(showPages: Boolean) {
+    AnimatedVisibility(
+        visible = LocalController.current.active,
+        enter = expandVertically(tween(HINTS_MS), Alignment.Top) + fadeIn(tween(HINTS_MS)),
+        exit = shrinkVertically(tween(HINTS_MS), Alignment.Top) + fadeOut(tween(HINTS_MS))
+    ) {
+        HintRow(showPages)
+    }
+}
+
+@Composable
+private fun HintRow(showPages: Boolean) {
     val controller = LocalController.current
-    if (!controller.active) return
-    // During a page change, the buttons keep saying what they said before.
+    // During a page change, or on the way out, the buttons keep saying what they said before.
     val shown = remember { ShownHint() }
-    if (LocalFocusSettled.current) {
+    if (controller.active && LocalFocusSettled.current) {
         shown.hint = controller.hint
         shown.canSelect = controller.reading == null
     }

@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
-private val FadeHeight = 14.dp
+internal val FadeHeight = 14.dp
 
 /** Keeps the focused element, and the ring around it, out of the faded edges. */
 @OptIn(ExperimentalFoundationApi::class)

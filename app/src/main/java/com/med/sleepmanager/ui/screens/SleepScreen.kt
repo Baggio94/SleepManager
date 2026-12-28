@@ -215,9 +215,6 @@ private fun CategoryTab(
     onSelect: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    // System colors can make this container dark on a light page: everything on
-    // it uses the color made for it.
-    val onCurrent = colors.onTertiaryContainer
     Row(
         modifier = modifier
             // The options are on the right: going there opens them, like A.
@@ -230,7 +227,7 @@ private fun CategoryTab(
             .fillMaxWidth()
             .focusRing(CardShape, separated = current)
             .clip(CardShape)
-            .background(if (current) colors.tertiaryContainer else colors.surfaceContainer)
+            .background(if (current) colors.primary else colors.surfaceContainer)
             .selectable(selected = current, role = Role.Tab, onClick = feedbackClick(onSelect))
             .heightIn(min = 60.dp)
             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -241,19 +238,19 @@ private fun CategoryTab(
             painterResource(category.icon),
             contentDescription = null,
             modifier = Modifier.size(22.dp),
-            tint = if (current) onCurrent else colors.primary
+            tint = if (current) colors.onPrimary else colors.primary
         )
         Column {
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (current) onCurrent else colors.onSurface
+                color = if (current) colors.onPrimary else colors.onSurface
             )
             Text(
                 description,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (current) onCurrent else colors.onSurfaceVariant
+                color = if (current) colors.onPrimary else colors.onSurfaceVariant
             )
         }
     }

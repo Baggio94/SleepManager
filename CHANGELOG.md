@@ -17,6 +17,7 @@
 - Each sleep option has its own card. Wi-Fi, Bluetooth, Battery Saver and the conditions show their current state, and what is already off is described as staying off.
 - When both versions of Syncthing-Fork are installed, **Save sync** lets you choose which one to stop. Otherwise the installed one is used.
 - Messages appear inside the app, in the same style, and say what to do when something fails.
+- Cards that open on the spot, in Stats and Activity, open and close smoothly, and the page moves to show them.
 - Pages adapt to wide, 4:3, square and vertical screens.
 - Existing settings are kept.
 
