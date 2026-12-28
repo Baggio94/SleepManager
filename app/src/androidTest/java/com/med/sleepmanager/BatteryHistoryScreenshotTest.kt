@@ -59,6 +59,7 @@ class BatteryHistoryScreenshotTest {
             Regex("Night mode: (\\w+)").find(shell("cmd uimode night"))?.groupValues?.get(1) ?: "no"
         shell("wm size 1600x2200")
         shell("wm density 320")
+        composeRule.activityRule.scenario.awaitDisplay(densityDpi = 320)
     }
 
     @After

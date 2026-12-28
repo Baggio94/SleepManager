@@ -52,7 +52,7 @@ import com.med.sleepmanager.ui.controller.controllerScroll
 import kotlinx.coroutines.android.awaitFrame
 
 internal val deviceName: String
-    get() = DeviceNames.friendly(Build.MODEL)
+    get() = DeviceNames.friendly("${Build.MANUFACTURER} ${Build.BRAND}", Build.MODEL)
 
 @Composable
 internal fun SetupScreen(

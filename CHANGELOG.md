@@ -8,6 +8,7 @@
 - After a sleep on the charger, Home shows how much the battery gained.
 - **First launch** offers a recommended setup for the device in one press.
 - **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
+- First launch and Device check name the device as its maker does, such as "RG 405M" or "Odin 3".
 - **Install the Helper** has its own page, opened from Device check. It explains what Android will ask, why the "older app" warning is normal, and what to do if the install was refused.
 - **Stats** starts with the battery level, the standby time left and three key figures, then the history. Everything else is under Details.
 - **Battery history** has a new chart: charging is shown in green, a single band shows when the device was awake or asleep, and the details of a period say whether the lid was closed or an external display was connected.
