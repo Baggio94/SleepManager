@@ -36,6 +36,10 @@ On devices with direct system control:
 - After wake, Home says whether the open game stayed open, or was closed and why.
 - **Fix status bar on wake** (Odin 3) hides the status bar the system can leave over full-screen games.
 
+### Battery Saver on more devices
+- On ANBERNIC devices with a "Run Shell" page, such as the RG Rotate, SleepManager can now turn Battery Saver on during sleep. **Sleep → Wireless & battery** explains the one-time setup, which needs no computer.
+- Other devices without direct control can allow it from a computer.
+
 ### Sleep report
 - After a sleep of at least 10 minutes, Home and Activity show how much of it was deep sleep and how much battery was used.
 - The battery level in Stats and the battery used by a sleep have one decimal, when the device measures it finely enough.

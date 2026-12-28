@@ -73,11 +73,11 @@ internal enum class SleepCategory {
             }
 
     @Composable
-    fun title(batterySaverSupported: Boolean): String =
+    fun title(batterySaverShown: Boolean): String =
         stringResource(
             when (this) {
                 WIRELESS ->
-                    if (batterySaverSupported) {
+                    if (batterySaverShown) {
                         R.string.category_wireless
                     } else {
                         R.string.category_wireless_only
@@ -95,12 +95,12 @@ internal enum class SleepCategory {
     fun description(
         uiState: SleepManagerUiState,
         environment: HomeEnvironment,
-        batterySaverSupported: Boolean
+        batterySaverShown: Boolean
     ): String =
         when (this) {
             WIRELESS ->
                 stringResource(
-                    if (batterySaverSupported) {
+                    if (batterySaverShown) {
                         R.string.category_wireless_description
                     } else {
                         R.string.category_wireless_only_description
@@ -178,13 +178,13 @@ internal fun SleepCategoryList(
     selected: SleepCategory?,
     uiState: SleepManagerUiState,
     environment: HomeEnvironment,
-    batterySaverSupported: Boolean,
+    batterySaverShown: Boolean,
     onSelect: (SleepCategory) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(if (selected == null) 10.dp else 8.dp)) {
         categories.forEach { category ->
-            val title = category.title(batterySaverSupported)
-            val description = category.description(uiState, environment, batterySaverSupported)
+            val title = category.title(batterySaverShown)
+            val description = category.description(uiState, environment, batterySaverShown)
             val modifier = Modifier.testTag("category_${category.name.lowercase()}")
             if (selected == null) {
                 LinkCard(
@@ -272,6 +272,7 @@ internal fun WirelessOptions(
     manageWifi: Boolean,
     manageBluetooth: Boolean,
     batterySaverSupported: Boolean,
+    batterySaverNeedsSetup: Boolean,
     manageBatterySaver: Boolean,
     wifiOn: Boolean?,
     bluetoothOn: Boolean?,
@@ -279,6 +280,7 @@ internal fun WirelessOptions(
     onWifiChange: (Boolean) -> Unit,
     onBluetoothChange: (Boolean) -> Unit,
     onBatterySaverChange: (Boolean) -> Unit,
+    onSetUpBatterySaver: () -> Unit,
     onOpenDeviceCheck: () -> Unit
 ) {
     OptionList("wireless_options") {
@@ -316,6 +318,14 @@ internal fun WirelessOptions(
                 onCheckedChange = onBatterySaverChange,
                 icon = R.drawable.ic_battery,
                 status = LiveStateRules.onOff(batterySaverOn).status()
+            )
+        } else if (batterySaverNeedsSetup) {
+            LinkCard(
+                title = stringResource(R.string.battery_saver),
+                subtitle = stringResource(R.string.battery_saver_needs_setup),
+                onClick = onSetUpBatterySaver,
+                modifier = Modifier.testTag("set_up_battery_saver"),
+                icon = R.drawable.ic_battery
             )
         }
     }

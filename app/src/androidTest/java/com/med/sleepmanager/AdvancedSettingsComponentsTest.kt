@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.ui.screens.ConditionOptions
 import com.med.sleepmanager.ui.screens.SaveSyncTiming
+import com.med.sleepmanager.ui.screens.WirelessOptions
 import com.med.sleepmanager.ui.theme.SleepManagerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -120,5 +121,41 @@ class AdvancedSettingsComponentsTest {
             composeRule.onNodeWithTag(tag).performScrollTo().performClick()
             composeRule.waitForIdle()
         }
+    }
+
+    @Test
+    fun batterySaverWithoutItsPermission_opensTheSetupInsteadOfASwitch() {
+        var needsSetup by mutableStateOf(true)
+        var opened = 0
+
+        composeRule.setContent {
+            SleepManagerTheme {
+                WirelessOptions(
+                    wifiReady = true,
+                    bluetoothReady = true,
+                    manageWifi = true,
+                    manageBluetooth = true,
+                    batterySaverSupported = !needsSetup,
+                    batterySaverNeedsSetup = needsSetup,
+                    manageBatterySaver = false,
+                    wifiOn = true,
+                    bluetoothOn = true,
+                    batterySaverOn = false,
+                    onWifiChange = {},
+                    onBluetoothChange = {},
+                    onBatterySaverChange = {},
+                    onSetUpBatterySaver = { opened++ },
+                    onOpenDeviceCheck = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Battery Saver toggle").assertDoesNotExist()
+        composeRule.onNodeWithTag("set_up_battery_saver").performClick()
+        assertEquals(1, opened)
+
+        composeRule.runOnUiThread { needsSetup = false }
+        composeRule.onNodeWithTag("set_up_battery_saver").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Battery Saver toggle").assertExists()
     }
 }

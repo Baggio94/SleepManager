@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <permission
         android:name="com.med.sleepmanager.permission.CONTROL_HELPER"
@@ -18,6 +19,11 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!-- Battery Saver during sleep, only if the user grants it from the firmware or a computer. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <uses-permission android:name="com.raofflineproxy.permission.CONTROL_PROXY" />
 
     <queries>
@@ -34,6 +40,7 @@
         <package android:name="io.github.sds100.keymapper" />
         <package android:name="com.odin.gameassistant" />
         <package android:name="com.mediatek.duraspeed" />
+        <package android:name="com.anbanic.rgsettings" />
         <provider android:authorities="com.raofflineproxy.config" />
         <!-- Tell games and emulators apart from launchers when pausing them. -->
         <intent>

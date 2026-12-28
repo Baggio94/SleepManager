@@ -76,6 +76,7 @@ import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.device.BackgroundCleaning
+import com.med.sleepmanager.device.BatterySaverSetup
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.connector.SyncthingConnector
@@ -116,8 +117,10 @@ import com.med.sleepmanager.ui.state.UpdateFlow
 import com.med.sleepmanager.ui.titleRes
 import com.med.sleepmanager.update.UpdateCheckScheduler
 import com.med.sleepmanager.update.UpdateChecker
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** On a wide screen, the Sleep page shows its list and the open category together. */
 private class SleepPanes {
@@ -128,7 +131,7 @@ private class SleepPanes {
 }
 
 /** Pages opened from another page; B or Back returns to it. */
-internal enum class SubPage { DEVICE_CHECK, INSTALL_HELPER, CLOSE_APPS, SETTINGS }
+internal enum class SubPage { DEVICE_CHECK, INSTALL_HELPER, BATTERY_SAVER_SETUP, CLOSE_APPS, SETTINGS }
 
 private val isExpectedThorClamshell: Boolean by lazy {
     Build.MODEL.contains("thor", ignoreCase = true) ||
@@ -181,6 +184,7 @@ internal fun SleepManagerScreen(
     onOpenAppInfoRequested: () -> Unit,
     onOpenBatteryOptimizationRequested: () -> Unit,
     onOpenSystemSettingsRequested: () -> Unit,
+    onOpenBatterySaverSetupRequested: () -> Unit,
     onHideFromRecentsChange: (Boolean) -> Unit,
     onOpenHelperBatteryOptimizationRequested: () -> Unit,
     onOpenHelperWifiControlSettingsRequested: () -> Unit,
@@ -240,6 +244,8 @@ internal fun SleepManagerScreen(
     val managerEnabled = liveState.managerEnabled
     val capabilities = liveState.currentDeviceControlCapabilities
     val batterySaverSupported = capabilities?.batterySaverControl == true
+    val batterySaverNeedsSetup = capabilities?.batterySaverNeedsSetup == true
+    val batterySaverShown = batterySaverSupported || batterySaverNeedsSetup
     val chargingSeparationSupported =
         environment.closedLidProtectionSupported && capabilities?.chargingSeparationControl == true
     val statusBarFixSupported =
@@ -497,6 +503,16 @@ internal fun SleepManagerScreen(
             }
         }
 
+        // However the setup page is left, its file does not stay in Downloads.
+        var settingUpBatterySaver by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(subPage) {
+            val settingUp = subPage == SubPage.BATTERY_SAVER_SETUP
+            if (settingUpBatterySaver && !settingUp) {
+                withContext(Dispatchers.IO) { BatterySaverSetup.deleteScript(context) }
+            }
+            settingUpBatterySaver = settingUp
+        }
+
         CompositionLocalProvider(
             LocalFocusSettled provides focusSettled,
             LocalFocusMemory provides focusMemory
@@ -569,6 +585,21 @@ internal fun SleepManagerScreen(
                                     onLater = { open(SubPage.DEVICE_CHECK) },
                                     onInstallVerified = onInstallVerifiedUpdateRequested,
                                     onStateChanged = onRefreshRequested
+                                )
+                            }
+                        }
+
+                        SubPage.BATTERY_SAVER_SETUP -> {
+                            PageHeader(stringResource(R.string.battery_saver_setup_title)) {}
+                            ScrollPage(subPageScroll) {
+                                BatterySaverSetupPage(
+                                    onOpenRunShell = onOpenBatterySaverSetupRequested,
+                                    onReady = {
+                                        changeBatterySaver(true)
+                                        messages.show(context.getString(R.string.battery_saver_setup_done))
+                                        subPage = null
+                                    },
+                                    onLater = { subPage = null }
                                 )
                             }
                         }
@@ -687,6 +718,7 @@ internal fun SleepManagerScreen(
                                             manageWifi = liveState.manageWifiEnabled,
                                             manageBluetooth = liveState.manageBluetoothEnabled,
                                             batterySaverSupported = batterySaverSupported,
+                                            batterySaverNeedsSetup = batterySaverNeedsSetup,
                                             manageBatterySaver = liveState.manageBatterySaverEnabled,
                                             wifiOn = liveState.currentWifiState,
                                             bluetoothOn = liveState.currentBluetoothState,
@@ -694,6 +726,7 @@ internal fun SleepManagerScreen(
                                             onWifiChange = onManageWifiChange,
                                             onBluetoothChange = onManageBluetoothChange,
                                             onBatterySaverChange = ::changeBatterySaver,
+                                            onSetUpBatterySaver = { open(SubPage.BATTERY_SAVER_SETUP) },
                                             onOpenDeviceCheck = { open(SubPage.DEVICE_CHECK) }
                                         )
 
@@ -873,7 +906,7 @@ internal fun SleepManagerScreen(
                                 }
                                 PageHeader(
                                     if (!twoPanes && opened != null) {
-                                        opened.title(batterySaverSupported)
+                                        opened.title(batterySaverShown)
                                     } else {
                                         stringResource(R.string.sleep_page_title)
                                     }
@@ -921,7 +954,7 @@ internal fun SleepManagerScreen(
                                                 shown,
                                                 liveState,
                                                 environment,
-                                                batterySaverSupported
+                                                batterySaverShown
                                             ) { open(it) }
                                         }
                                         Column(
@@ -948,7 +981,7 @@ internal fun SleepManagerScreen(
                                                 null,
                                                 liveState,
                                                 environment,
-                                                batterySaverSupported
+                                                batterySaverShown
                                             ) { open(it) }
                                         } else {
                                             content(opened)

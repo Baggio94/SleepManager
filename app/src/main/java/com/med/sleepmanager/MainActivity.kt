@@ -46,6 +46,7 @@ import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.device.BackgroundReliability
+import com.med.sleepmanager.device.BatterySaverSetup
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.RadioController
 import com.med.sleepmanager.diagnostics.DiagnosticsBuilder
@@ -1002,6 +1003,9 @@ class MainActivity : ComponentActivity() {
                         launchExternalActivity(
                             intent = Intent(Settings.ACTION_SETTINGS)
                         )
+                    },
+                    onOpenBatterySaverSetupRequested = {
+                        launchExternalActivity(intent = BatterySaverSetup.pageIntent())
                     },
                     onHideFromRecentsChange = { hidden ->
                         AppPreferences.setHideFromRecents(this@MainActivity, hidden)

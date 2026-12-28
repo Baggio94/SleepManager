@@ -216,7 +216,7 @@ internal fun HelperInstallPage(
 }
 
 @Composable
-private fun Step(number: Int, title: Int, text: Int) {
+internal fun Step(number: Int, title: Int, text: Int) {
     val colors = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(

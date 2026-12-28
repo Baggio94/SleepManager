@@ -456,7 +456,10 @@ object DiagnosticsBuilder {
                     deviceCapabilities.pServerRadioControl
             )
             appendLine("- Radio backend: $radioBackend")
-            appendLine("- Battery Saver control: ${deviceCapabilities.batterySaverControl}")
+            appendLine(
+                "- Battery Saver control: " +
+                    DeviceControlController.batterySaverAccess(context).name.lowercase(Locale.US)
+            )
             appendLine("- Charging Separation control: ${deviceCapabilities.chargingSeparationControl}")
             appendLine("- Hidden from recent apps: ${AppPreferences.hideFromRecents(context)}")
             appendLine()

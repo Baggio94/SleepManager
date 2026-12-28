@@ -240,7 +240,7 @@ internal class BatterySaverController(
 
         // Android may already have paused Battery Saver because a charger was
         // connected. It then looks off, but would return on unplug.
-        if (!owned.previous) DeviceControlController.clearBatterySaverSticky()
+        if (!owned.previous) DeviceControlController.clearBatterySaverSticky(context)
 
         val current = DeviceControlController.batterySaverEnabled(context)
         when (
@@ -262,6 +262,7 @@ internal class BatterySaverController(
 
         val restored =
             DeviceControlController.setBatterySaverEnabled(
+                context,
                 owned.previous
             )
         if (restored) {
@@ -301,7 +302,7 @@ internal class BatterySaverController(
         }
 
         val restored =
-            DeviceControlController.setBatterySaverEnabled(false)
+            DeviceControlController.setBatterySaverEnabled(context, false)
         if (restored) {
             Log.i(TAG, "Battery Saver temporarily restored for periodic sync")
         }
@@ -350,8 +351,8 @@ internal class BatterySaverController(
      */
     private fun enableForSleepOnly(): Boolean {
         suppressBatterySaverDarkTheme()
-        val enabled = DeviceControlController.setBatterySaverEnabled(true)
-        if (enabled) DeviceControlController.clearBatterySaverSticky()
+        val enabled = DeviceControlController.setBatterySaverEnabled(context, true)
+        if (enabled) DeviceControlController.clearBatterySaverSticky(context)
         return enabled
     }
 
@@ -359,7 +360,7 @@ internal class BatterySaverController(
         if (DeviceControlStore.batterySaverConstants(context) != null) return
         if (systemDarkThemeAlwaysOn()) return
 
-        val original = DeviceControlController.batterySaverConstants().getOrElse {
+        val original = DeviceControlController.batterySaverConstants(context).getOrElse {
             Log.w(TAG, "Battery Saver policy unreadable; dark theme left to Android", it)
             return
         }
@@ -372,7 +373,7 @@ internal class BatterySaverController(
 
         // Persist the original first, so a crash can still restore it.
         DeviceControlStore.takeBatterySaverConstantsOwnership(context, original)
-        if (DeviceControlController.setBatterySaverConstants(updated)) {
+        if (DeviceControlController.setBatterySaverConstants(context, updated)) {
             Log.i(TAG, "Battery Saver dark theme disabled for sleep")
             DiagnosticsStateStore.recordEvent(
                 context,
@@ -390,7 +391,7 @@ internal class BatterySaverController(
     /** Puts back the user's original Battery Saver policy, if SleepManager changed it. */
     fun restoreDarkThemeSetting(reason: String) {
         val owned = DeviceControlStore.batterySaverConstants(context) ?: return
-        if (DeviceControlController.setBatterySaverConstants(owned.previous)) {
+        if (DeviceControlController.setBatterySaverConstants(context, owned.previous)) {
             DeviceControlStore.clearBatterySaverConstantsOwnership(context)
             Log.i(TAG, "Battery Saver policy restored after $reason")
         } else {
