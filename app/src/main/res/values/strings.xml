@@ -235,7 +235,7 @@
     <string name="category_running_game_description">Sound, warnings, closing apps</string>
     <string name="category_save_sync">Save sync</string>
     <string name="category_integrations">App integrations</string>
-    <string name="category_integrations_none">VPN, sound and controller apps</string>
+    <string name="category_integrations_none">VPN, sound, controller apps</string>
     <string name="app_card_left_alone">Left as it is</string>
     <string name="app_card_disconnected">Disconnected while asleep</string>
     <string name="app_card_turned_off">Off while asleep, restored on wake</string>
@@ -345,7 +345,8 @@
     <string name="check_alarms_problem">Needed by the delay or daily sync you chose</string>
     <string name="check_unused">Unused app limits</string>
     <string name="check_unused_ok">Off for SleepManager</string>
-    <string name="check_unused_problem">Turn off “Pause app activity if unused”</string>
+    <string name="check_unused_problem">Turn off “Manage app if unused”</string>
+    <string name="check_unused_problem_13">Turn off “Pause app activity if unused”</string>
     <string name="check_unused_problem_12">Turn off “Remove permissions and free up space”</string>
     <string name="check_unused_problem_11">Turn off “Remove permissions if app isn’t used”</string>
     <string name="check_access">System access</string>

@@ -105,7 +105,8 @@ private val DeviceCheckId.texts: CheckTexts
                 R.string.check_unused, R.string.check_unused_ok,
                 // The same switch, under the name each Android version gives it.
                 when {
-                    Build.VERSION.SDK_INT >= 33 -> R.string.check_unused_problem
+                    Build.VERSION.SDK_INT >= 35 -> R.string.check_unused_problem
+                    Build.VERSION.SDK_INT >= 33 -> R.string.check_unused_problem_13
                     Build.VERSION.SDK_INT >= 31 -> R.string.check_unused_problem_12
                     else -> R.string.check_unused_problem_11
                 },
