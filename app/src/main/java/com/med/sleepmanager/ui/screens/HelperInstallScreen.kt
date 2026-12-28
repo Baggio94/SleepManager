@@ -3,13 +3,13 @@ package com.med.sleepmanager.ui.screens
 import android.content.Context
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -28,16 +28,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.integration.HelperController
-import com.med.sleepmanager.ui.components.MainButton
-import com.med.sleepmanager.ui.components.QuietButton
-import com.med.sleepmanager.ui.components.SettingsCard
-import com.med.sleepmanager.ui.controller.readable
 import com.med.sleepmanager.update.HelperUpdateInfo
 import com.med.sleepmanager.update.UpdateChecker
 import com.med.sleepmanager.update.UpdateDownloadResult
@@ -135,7 +130,8 @@ internal fun rememberHelperDownload(
  * own once the Helper is installed.
  */
 @Composable
-internal fun HelperInstallPage(
+internal fun ColumnScope.HelperInstallPage(
+    scroll: ScrollState,
     installerReturnToken: Int,
     onLater: () -> Unit,
     onInstallVerified: (String) -> Unit,
@@ -161,59 +157,33 @@ internal fun HelperInstallPage(
         onStateChanged()
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsCard {
-            Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    stringResource(R.string.helper_install_why),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                MainButton(
-                    when {
-                        helper.running -> helper.buttonText
-                        tried -> stringResource(R.string.helper_install_retry)
-                        else -> stringResource(R.string.helper_install_action)
-                    },
-                    onClick = {
-                        tried = true
-                        helper.start(null)
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("install_helper")
-                )
-                QuietButton(
-                    stringResource(R.string.helper_install_later),
-                    onLater,
-                    Modifier.align(Alignment.CenterHorizontally)
-                )
-                helper.message?.let {
-                    Text(
-                        it,
-                        modifier = Modifier.testTag("install_helper_status"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
-        SettingsCard(Modifier.readable()) {
-            Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    stringResource(R.string.helper_install_next),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Step(1, R.string.helper_install_step_allow, R.string.helper_install_step_allow_text)
-                Step(2, R.string.helper_install_step_warning, R.string.helper_install_step_warning_text)
-            }
-        }
-    }
+    StepsPage(
+        scroll = scroll,
+        why = stringResource(R.string.helper_install_why),
+        heading = R.string.helper_install_next,
+        steps = ANDROID_STEPS,
+        action =
+            when {
+                helper.running -> helper.buttonText
+                tried -> stringResource(R.string.helper_install_retry)
+                else -> stringResource(R.string.helper_install_action)
+            },
+        actionTag = "install_helper",
+        status = helper.message,
+        statusTag = "install_helper_status",
+        onAction = {
+            tried = true
+            helper.start(null)
+        },
+        onLater = onLater
+    )
 }
+
+private val ANDROID_STEPS =
+    listOf(
+        SetupStep(R.string.helper_install_step_allow, R.string.helper_install_step_allow_text),
+        SetupStep(R.string.helper_install_step_warning, R.string.helper_install_step_warning_text)
+    )
 
 @Composable
 internal fun Step(number: Int, title: Int, text: Int) {

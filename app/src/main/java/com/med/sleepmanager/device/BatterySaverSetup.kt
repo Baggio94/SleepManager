@@ -9,31 +9,44 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.RequiresApi
+import com.med.sleepmanager.rules.FirmwareScriptPage
 
 /**
- * ANBERNIC firmwares can run a script the user picks. One script is enough to
- * let SleepManager change Battery Saver for good, without a computer.
+ * Some ANBERNIC and AYANEO firmwares can run a script the user picks. One
+ * script is enough to let SleepManager change Battery Saver for good, without a computer.
  */
 internal object BatterySaverSetup {
-    const val SCRIPT_NAME = "sleepmanager-battery-saver.sh"
+    const val SCRIPT_NAME = "sleepmanager.sh"
 
     private const val TAG = "SleepManagerDeviceControl"
 
-    // The firmware really spells its package this way.
-    private val RUN_SHELL =
-        ComponentName(
-            "com.anbanic.rgsettings",
-            "com.anbanic.rgsettings.ui.activity.RootShellActivity"
-        )
+    private fun component(page: FirmwareScriptPage): ComponentName =
+        when (page) {
+            // The firmware really spells its package this way.
+            FirmwareScriptPage.RUN_SHELL ->
+                ComponentName(
+                    "com.anbanic.rgsettings",
+                    "com.anbanic.rgsettings.ui.activity.RootShellActivity"
+                )
+            FirmwareScriptPage.ROOT_SCRIPT ->
+                ComponentName(
+                    "com.ayaneo.home",
+                    "com.ayaneo.settings.ui.global.SettingMainActivity"
+                )
+        }
 
-    fun isAvailable(context: Context): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+    /** The page this firmware offers, null when it has none. */
+    fun page(context: Context): FirmwareScriptPage? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return FirmwareScriptPage.entries.firstOrNull { page ->
             runCatching {
-                val page = context.packageManager.getActivityInfo(RUN_SHELL, 0)
-                page.exported && page.isEnabled
+                val activity = context.packageManager.getActivityInfo(component(page), 0)
+                activity.exported && activity.isEnabled
             }.getOrDefault(false)
+        }
+    }
 
-    fun pageIntent(): Intent = Intent().setComponent(RUN_SHELL)
+    fun pageIntent(page: FirmwareScriptPage): Intent = Intent().setComponent(component(page))
 
     /** Puts the script in Downloads, where the firmware page can find it. */
     fun saveScript(context: Context): Boolean {

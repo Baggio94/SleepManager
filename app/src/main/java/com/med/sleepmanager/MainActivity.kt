@@ -1004,8 +1004,8 @@ class MainActivity : ComponentActivity() {
                             intent = Intent(Settings.ACTION_SETTINGS)
                         )
                     },
-                    onOpenBatterySaverSetupRequested = {
-                        launchExternalActivity(intent = BatterySaverSetup.pageIntent())
+                    onOpenBatterySaverSetupRequested = { page ->
+                        launchExternalActivity(intent = BatterySaverSetup.pageIntent(page))
                     },
                     onHideFromRecentsChange = { hidden ->
                         AppPreferences.setHideFromRecents(this@MainActivity, hidden)

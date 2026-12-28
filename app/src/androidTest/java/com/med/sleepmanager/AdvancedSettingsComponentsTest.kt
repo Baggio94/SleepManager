@@ -10,10 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.med.sleepmanager.data.AppPreferences
+import com.med.sleepmanager.rules.FirmwareScriptPage
+import com.med.sleepmanager.ui.screens.BatterySaverSetupPage
 import com.med.sleepmanager.ui.screens.ConditionOptions
 import com.med.sleepmanager.ui.screens.SaveSyncTiming
 import com.med.sleepmanager.ui.screens.WirelessOptions
@@ -157,5 +160,35 @@ class AdvancedSettingsComponentsTest {
         composeRule.runOnUiThread { needsSetup = false }
         composeRule.onNodeWithTag("set_up_battery_saver").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Battery Saver toggle").assertExists()
+    }
+
+    @Test
+    fun batterySaverSetup_followsThePageOfEachMaker() {
+        var page by mutableStateOf(FirmwareScriptPage.ROOT_SCRIPT)
+
+        composeRule.setContent {
+            SleepManagerTheme {
+                Column {
+                    BatterySaverSetupPage(
+                        page = page,
+                        scroll = rememberScrollState(),
+                        onOpenFirmwarePage = {},
+                        onReady = {},
+                        onLater = {}
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Open Handheld Settings").assertExists()
+        composeRule.onNodeWithText("Open Device, then Root Script").assertExists()
+        composeRule.onNodeWithText("Press Run, then go back").assertExists()
+
+        page = FirmwareScriptPage.RUN_SHELL
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Open Run Shell").assertExists()
+        composeRule.onNodeWithText("Open Device, then Root Script").assertDoesNotExist()
+        composeRule.onNodeWithText("Press RUN, then go back").assertExists()
     }
 }

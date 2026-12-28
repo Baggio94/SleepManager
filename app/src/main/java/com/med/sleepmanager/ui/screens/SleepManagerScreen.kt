@@ -82,6 +82,7 @@ import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.connector.SyncthingConnector
 import com.med.sleepmanager.rules.DeviceCheckId
 import com.med.sleepmanager.rules.DeviceCheckRules
+import com.med.sleepmanager.rules.FirmwareScriptPage
 import com.med.sleepmanager.rules.FullScreenRules
 import com.med.sleepmanager.rules.SleepReportRules
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
@@ -184,7 +185,7 @@ internal fun SleepManagerScreen(
     onOpenAppInfoRequested: () -> Unit,
     onOpenBatteryOptimizationRequested: () -> Unit,
     onOpenSystemSettingsRequested: () -> Unit,
-    onOpenBatterySaverSetupRequested: () -> Unit,
+    onOpenBatterySaverSetupRequested: (FirmwareScriptPage) -> Unit,
     onHideFromRecentsChange: (Boolean) -> Unit,
     onOpenHelperBatteryOptimizationRequested: () -> Unit,
     onOpenHelperWifiControlSettingsRequested: () -> Unit,
@@ -456,8 +457,11 @@ internal fun SleepManagerScreen(
                 }
                 // Device check opens on what has to be fixed.
                 val start =
-                    opener ?: DeviceCheckRules.firstProblem(checkItems)?.name
-                        .takeIf { subPage == SubPage.DEVICE_CHECK }
+                    opener ?: when (subPage) {
+                        SubPage.DEVICE_CHECK -> DeviceCheckRules.firstProblem(checkItems)?.name
+                        SubPage.INSTALL_HELPER, SubPage.BATTERY_SAVER_SETUP -> STEPS_ACTION
+                        else -> null
+                    }
                 if (!focusMemory.request(start)) {
                     focusMemory.current = null
                     runCatching { (if (entersOptions) optionsFocus else pageFocus).requestFocus() }
@@ -579,21 +583,22 @@ internal fun SleepManagerScreen(
 
                         SubPage.INSTALL_HELPER -> {
                             PageHeader(stringResource(R.string.helper_install_title)) {}
-                            ScrollPage(subPageScroll) {
-                                HelperInstallPage(
-                                    installerReturnToken = liveState.installerReturnToken,
-                                    onLater = { open(SubPage.DEVICE_CHECK) },
-                                    onInstallVerified = onInstallVerifiedUpdateRequested,
-                                    onStateChanged = onRefreshRequested
-                                )
-                            }
+                            HelperInstallPage(
+                                scroll = subPageScroll,
+                                installerReturnToken = liveState.installerReturnToken,
+                                onLater = { open(SubPage.DEVICE_CHECK) },
+                                onInstallVerified = onInstallVerifiedUpdateRequested,
+                                onStateChanged = onRefreshRequested
+                            )
                         }
 
                         SubPage.BATTERY_SAVER_SETUP -> {
                             PageHeader(stringResource(R.string.battery_saver_setup_title)) {}
-                            ScrollPage(subPageScroll) {
+                            capabilities?.batterySaverSetupPage?.let { firmwarePage ->
                                 BatterySaverSetupPage(
-                                    onOpenRunShell = onOpenBatterySaverSetupRequested,
+                                    page = firmwarePage,
+                                    scroll = subPageScroll,
+                                    onOpenFirmwarePage = { onOpenBatterySaverSetupRequested(firmwarePage) },
                                     onReady = {
                                         changeBatterySaver(true)
                                         messages.show(context.getString(R.string.battery_saver_setup_done))
@@ -1128,7 +1133,7 @@ private fun PageHeader(title: String, action: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun ColumnScope.ScrollPage(
+internal fun ColumnScope.ScrollPage(
     state: ScrollState,
     content: @Composable ColumnScope.(Dp) -> Unit
 ) {

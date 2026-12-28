@@ -41,6 +41,7 @@
         <package android:name="com.odin.gameassistant" />
         <package android:name="com.mediatek.duraspeed" />
         <package android:name="com.anbanic.rgsettings" />
+        <package android:name="com.ayaneo.home" />
         <provider android:authorities="com.raofflineproxy.config" />
         <!-- Tell games and emulators apart from launchers when pausing them. -->
         <intent>

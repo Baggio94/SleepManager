@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import com.med.sleepmanager.rules.BatterySaverAccess
+import com.med.sleepmanager.rules.FirmwareScriptPage
 import java.nio.charset.Charset
 
 object DeviceControlController {
@@ -27,7 +28,9 @@ object DeviceControlController {
         val chargingSeparationControl: Boolean,
         val pServerRadioControl: Boolean = false,
         /** Battery Saver cannot be controlled yet, but this device can allow it. */
-        val batterySaverNeedsSetup: Boolean = false
+        val batterySaverNeedsSetup: Boolean = false,
+        /** Where this device allows it. */
+        val batterySaverSetupPage: FirmwareScriptPage? = null
     )
 
     fun capabilities(context: Context): ControlCapabilities {
@@ -52,7 +55,8 @@ object DeviceControlController {
                 privilegedChargingRead != null &&
                     chargingSeparationState(context) != null,
             pServerRadioControl = supportsDirectRadioControl(),
-            batterySaverNeedsSetup = batterySaver == BatterySaverAccess.NEEDS_SETUP
+            batterySaverNeedsSetup = batterySaver == BatterySaverAccess.NEEDS_SETUP,
+            batterySaverSetupPage = BatterySaverSetup.page(context)
         )
     }
 
@@ -60,7 +64,7 @@ object DeviceControlController {
         BatterySaverAccess.of(
             directControl = directBatterySaverControl(),
             permissionGranted = BatterySaverSettings.permissionGranted(context),
-            setupPageAvailable = BatterySaverSetup.isAvailable(context)
+            setupPageAvailable = BatterySaverSetup.page(context) != null
         )
 
     private fun directBatterySaverControl(): Boolean =

@@ -38,6 +38,7 @@ On devices with direct system control:
 
 ### Battery Saver on more devices
 - On ANBERNIC devices with a "Run Shell" page, such as the RG Rotate, SleepManager can now turn Battery Saver on during sleep. **Sleep → Wireless & battery** explains the one-time setup, which needs no computer.
+- AYANEO and KONKR devices with **Root Script** in their Handheld Settings, such as the KONKR Pocket Advance, can do the same.
 - Other devices without direct control can allow it from a computer.
 
 ### Sleep report
