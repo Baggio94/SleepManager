@@ -114,6 +114,10 @@ class SleepManagerTileService : TileService() {
 
         tile.label = "SleepManager"
         tile.state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        // Not every firmware adds the state below the name by itself.
+        if (Build.VERSION.SDK_INT >= 29) {
+            tile.subtitle = getString(if (enabled) R.string.tile_on else R.string.tile_off)
+        }
         tile.updateTile()
     }
 

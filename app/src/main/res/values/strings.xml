@@ -410,6 +410,8 @@
     <string name="message_log_copied">Log copied</string>
     <string name="message_not_started">SleepManager could not start. Try again</string>
     <string name="message_settings_not_opened">Android could not open this setting</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Off</string>
     <string name="tile_helper_needed">Open SleepManager to install the Helper first</string>
     <string name="tile_lid_needed">Open SleepManager to finish setting up the closed lid</string>
     <string name="tile_not_started">SleepManager could not start. Open it and try again</string>

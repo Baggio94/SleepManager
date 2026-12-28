@@ -22,6 +22,11 @@
 - Pages adapt to wide, 4:3, square and vertical screens.
 - Existing settings are kept.
 
+### New icon
+- SleepManager has a new icon, a crescent and a star, also used in the status bar, in notifications and for the Quick Settings tile. It follows themed icons on Android 13 and later.
+- The Quick Settings tile always says On or Off below its name.
+- The Helper has its own icon, the same drawing in reversed colors, so that it is easy to recognize in Android settings and during installation. Helper **1.1.8 / versionCode 1122**, otherwise unchanged.
+
 ### Controller support
 - Every action works with a controller as well as with a finger: D-pad to move, A to select, B to go back, L1 and R1 to change page. A clear frame shows what is selected, and button hints appear only while a controller is used.
 - B returns to the item you came from.
