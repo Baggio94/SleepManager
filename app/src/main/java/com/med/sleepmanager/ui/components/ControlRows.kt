@@ -550,7 +550,8 @@ internal fun MainButton(
 internal fun QuietButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary
 ) {
     Box(
         modifier = modifier
@@ -565,7 +566,7 @@ internal fun QuietButton(
             text,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+            color = color,
             textAlign = TextAlign.Center
         )
     }

@@ -47,7 +47,11 @@ internal fun UpdateAvailableCard(
     val updateFocus = remember { FocusRequester() }
     val actions: @Composable () -> Unit = {
         if (direct && page != null) {
-            QuietButton(stringResource(R.string.release_notes), { onOpenUrl(page) })
+            QuietButton(
+                stringResource(R.string.release_notes),
+                { onOpenUrl(page) },
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
         }
         SmallButton(
             stringResource(
