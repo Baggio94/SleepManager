@@ -281,8 +281,3 @@ private fun ExternalLink(
     icon = icon,
     external = true
 )
-
-internal fun formatTime(minutes: Int): String {
-    val safe = minutes.coerceIn(0, 1439)
-    return "%02d:%02d".format(safe / 60, safe % 60)
-}

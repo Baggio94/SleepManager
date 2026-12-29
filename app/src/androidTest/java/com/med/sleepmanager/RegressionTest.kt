@@ -2,6 +2,7 @@ package com.med.sleepmanager
 
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import android.text.format.DateFormat
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -28,6 +29,7 @@ import com.med.sleepmanager.integration.JamesDspController
 import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.protection.LidMonitor
+import com.med.sleepmanager.rules.ScheduleRules
 import com.med.sleepmanager.service.SleepManagerService
 import com.med.sleepmanager.ui.AppSection
 import java.io.FileInputStream
@@ -293,7 +295,9 @@ class RegressionTest {
         assertTrue(AppPreferences.customDelayMs(targetContext) == 300_000L)
         composeRule.onNodeWithTag("delay_value").performScrollTo().assertTextEquals("5 min")
         composeRule.onNodeWithTag("battery_threshold_value").performScrollTo().assertTextEquals("50%")
-        composeRule.onNodeWithTag("schedule_from_value").performScrollTo().assertTextEquals("22:30")
+        // Written the way the device writes times: 22:30 or 10:30 PM.
+        val start = ScheduleRules.timeOfDay(22 * 60 + 30, DateFormat.getTimeFormat(targetContext))
+        composeRule.onNodeWithTag("schedule_from_value").performScrollTo().assertTextEquals(start)
     }
 
     @Test

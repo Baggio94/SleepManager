@@ -148,6 +148,47 @@ class BatteryHistoryUiTest {
         }
     }
 
+    /** A wake or a charge shows at once, not at the next refresh a minute later. */
+    @Test
+    fun historyChart_followsTheJournalWhileOpen() {
+        BehaviorHistoryStore.clear(context)
+        seedToday()
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodes(hasTestTag("nav_stats")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_stats").performClick()
+        waitForChart()
+        val before = selectionText()
+
+        BehaviorHistoryStore.append(
+            context,
+            BehaviorObservation(
+                sequence = 6L,
+                runId = "today",
+                wallTimeMs = System.currentTimeMillis() - 60_000L,
+                elapsedTimeMs = 300 * 60_000L,
+                bootCount = 1,
+                event = BehaviorEvent.STATE_CHANGE,
+                state = BehaviorState.AWAKE,
+                context = BehaviorContext(
+                    lidClosed = false,
+                    externalDisplayConnected = false,
+                    externalDisplayActive = false,
+                    externalPowerConnected = false
+                ),
+                battery = BehaviorBattery(
+                    percent = 60,
+                    chargeUah = 60 * 50_000L,
+                    capacityUah = 5_000_000L,
+                    source = "RAW_COUNTER",
+                    status = BatteryChargeStatus.DISCHARGING
+                )
+            )
+        )
+        composeRule.waitUntil(timeoutMillis = 10_000) { selectionText() != before }
+    }
+
     @Test
     fun historyChart_isExploredWithAController() {
         composeRule.waitUntil(timeoutMillis = 10_000) {

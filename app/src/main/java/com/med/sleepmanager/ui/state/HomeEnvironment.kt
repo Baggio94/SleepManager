@@ -73,7 +73,9 @@ internal data class HomeEnvironment(
     val updateNotificationsAllowed: Boolean,
     val backgroundCleaning: BackgroundCleaning.State? = null,
     val duraSpeed: DuraSpeed.State = DuraSpeed.State.ABSENT,
-    val exactAlarmsAllowed: Boolean = true
+    val exactAlarmsAllowed: Boolean = true,
+    /** Chosen to be closed, then uninstalled: kept in case they come back. */
+    val missingAppsToClose: Set<String> = emptySet()
 ) {
     val radioBackendAvailable: Boolean
         get() = directRadioAvailable || helperInstalled
@@ -169,7 +171,11 @@ internal data class HomeEnvironment(
                 exactAlarmsAllowed =
                     Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                         context.getSystemService(AlarmManager::class.java)
-                            ?.canScheduleExactAlarms() == true
+                            ?.canScheduleExactAlarms() == true,
+                missingAppsToClose =
+                    AppPreferences.closeAppsDuringSleep(context).filterTo(mutableSetOf()) {
+                        context.packageManager.getLaunchIntentForPackage(it) == null
+                    }
             )
         }
 

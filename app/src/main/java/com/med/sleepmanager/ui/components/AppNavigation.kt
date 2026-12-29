@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.ui.AppSection
@@ -67,7 +68,18 @@ import com.med.sleepmanager.ui.labelRes
 
 private val ItemShape = RoundedCornerShape(16.dp)
 
-internal val SideNavigationWidth = 84.dp
+private val SideMargins = 14.dp
+
+/** Wider only for a larger Android font size, so that no page name is cut. */
+@Composable
+private fun sideItemWidth(): Dp {
+    val label = MaterialTheme.typography.labelSmall.fontSize
+    val size = with(LocalDensity.current) { label.toDp() }
+    return (size * 3.6f + 8.dp).coerceAtLeast(70.dp)
+}
+
+@Composable
+internal fun sideNavigationWidth(): Dp = sideItemWidth() + SideMargins
 
 private const val HINTS_MS = 220
 
@@ -81,6 +93,7 @@ internal fun SideNavigation(
     onEnterPage: () -> Boolean
 ) {
     val currentItem = remember { FocusRequester() }
+    val itemWidth = sideItemWidth()
     Column(
         modifier = Modifier
             .testTag("side_navigation")
@@ -91,7 +104,7 @@ internal fun SideNavigation(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
             )
-            .width(SideNavigationWidth)
+            .width(itemWidth + SideMargins)
             .fillMaxHeight()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 12.dp),
@@ -106,7 +119,7 @@ internal fun SideNavigation(
                 onSelect = onSelect,
                 modifier = Modifier
                     .then(if (section == current) Modifier.focusRequester(currentItem) else Modifier)
-                    .width(70.dp)
+                    .width(itemWidth)
                     .heightIn(min = 58.dp)
             )
         }

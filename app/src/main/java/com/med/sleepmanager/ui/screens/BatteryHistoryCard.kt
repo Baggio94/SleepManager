@@ -75,6 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.med.sleepmanager.R
 import com.med.sleepmanager.history.BehaviorHistoryChart
 import com.med.sleepmanager.history.BehaviorHistoryChartBuilder
@@ -102,8 +105,9 @@ import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A time of day, as the device shows it. */
 private typealias Clock = (Long) -> String
@@ -138,10 +142,17 @@ internal fun BatteryHistoryCard(wide: Boolean) {
         clock
     }
     var range by rememberSaveable { mutableStateOf(HistoryRange.DAY) }
-    val loaded by produceState<LoadedHistory?>(initialValue = null, context) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { loadHistory(context) }
-            delay(RELOAD_INTERVAL_MS)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val loaded by produceState<LoadedHistory?>(initialValue = null, context, lifecycle) {
+        // Nothing is read behind another app; coming back or waking reads at once.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val shown = BehaviorHistoryStore.changes.value
+                value = withContext(Dispatchers.IO) { loadHistory(context) }
+                withTimeoutOrNull(RELOAD_INTERVAL_MS) {
+                    BehaviorHistoryStore.changes.first { it != shown }
+                }
+            }
         }
     }
     val window = remember(loaded, range) { loaded?.let { historyWindow(it, range) } }

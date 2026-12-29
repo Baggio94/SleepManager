@@ -87,10 +87,10 @@
     <string name="stats_deep_sleep">Deep sleep</string>
     <string name="stats_on_battery">On battery</string>
     <string name="stats_power_and_charge">%1$s, %2$s of %3$s mAh</string>
-    <string name="stats_standby_later">Standby time shows after a few long sleeps</string>
+    <string name="stats_standby_later">Standby time needs a few long sleeps</string>
     <string name="stats_sleep_drain">Sleep drain</string>
     <string name="stats_no_sleep_yet">No sleep measured yet</string>
-    <string name="stats_needs_long_sleep">Needs a sleep of 3 h or more</string>
+    <string name="stats_needs_long_sleep">Needs a sleep of 3\u00a0h or more</string>
     <string name="stats_details">Details</string>
     <string name="stats_best">Best</string>
     <string name="stats_average">Average</string>
@@ -99,7 +99,7 @@
     <string name="stats_capacity">Capacity</string>
     <string name="stats_health">Health</string>
     <string name="stats_full_standby">Full standby</string>
-    <string name="stats_details_none">Needs a sleep of 3 h or more, not charging</string>
+    <string name="stats_details_none">Needs a sleep of 3\u00a0h or more, not charging</string>
     <string name="stats_days_hours">%1$dd %2$dh</string>
     <string name="stats_hours">%1$dh</string>
     <string name="stats_hours_minutes">%1$dh %2$dm</string>
@@ -362,7 +362,7 @@
     <string name="check_notifications_problem">For updates and apps that block sleep</string>
     <string name="check_alarms">Exact alarms</string>
     <string name="check_alarms_ok">Allowed, used by your options</string>
-    <string name="check_alarms_problem">Needed by the delay or daily sync you chose</string>
+    <string name="check_alarms_problem">Needed by the delay you chose</string>
     <string name="check_unused">Unused app limits</string>
     <string name="check_unused_ok">Off for SleepManager</string>
     <string name="check_unused_problem">Turn off “Manage app if unused”</string>
@@ -466,8 +466,8 @@
         <item quantity="other">Up to date, checked %1$d days ago</item>
     </plurals>
     <plurals name="stats_details_count">
-        <item quantity="one">From %1$d sleep of 3 h or more, not charging</item>
-        <item quantity="other">From %1$d sleeps of 3 h or more, not charging</item>
+        <item quantity="one">From %1$d sleep of 3\u00a0h or more, not charging</item>
+        <item quantity="other">From %1$d sleeps of 3\u00a0h or more, not charging</item>
     </plurals>
     <plurals name="stats_days_count">
         <item quantity="one">%1$d day</item>

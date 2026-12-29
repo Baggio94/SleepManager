@@ -72,7 +72,10 @@ On devices with direct system control:
 ### Other changes
 - SleepManager can be turned on before the Helper is installed; Device check shows what Wi-Fi and Bluetooth still need. Until then, Home says that setup is not finished and Activity says that they were left unchanged.
 - Activity keeps more history, and **Advanced diagnostics** is now in **About → Settings**.
-- Times in Battery history follow the 12 or 24-hour setting of the device.
+- Times in Battery history and in **Delay & conditions** follow the 12 or 24-hour setting of the device.
+- Battery history shows a wake or a charge at once instead of up to a minute later, and percentages are written the same way in every language.
+- Device check no longer asks for exact alarms for the sync every 24 hours, which does not need them. Allowing them could also change the chosen delay.
+- **Allow** opens the notification settings when Android no longer shows its question.
 - Activity tells an app update from a device restart, and no longer shows a Wake entry when the service starts without a sleep before it.
 - Copied logs list the firmware settings that can affect sleep or close background apps.
 

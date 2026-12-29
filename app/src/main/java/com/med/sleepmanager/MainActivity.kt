@@ -19,6 +19,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.KeyEvent
@@ -62,6 +63,8 @@ import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
 import com.med.sleepmanager.protection.ClosedLidAdmin
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.qs.SleepManagerTileService
+import com.med.sleepmanager.rules.NotificationAnswer
+import com.med.sleepmanager.rules.NotificationRequestRules
 import com.med.sleepmanager.service.SleepManagerService
 import com.med.sleepmanager.ui.components.AppMessages
 import com.med.sleepmanager.ui.components.LocalAppMessages
@@ -374,10 +377,23 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(
             ActivityResultContracts.RequestPermission()
-        ) {
+        ) { allowed ->
             pendingExternalNavigation = false
             activityRefreshToken++
+            val answer =
+                NotificationAnswer(
+                    allowed = allowed,
+                    refusedOnceBefore = notificationsRefusedOnce,
+                    refusedOnceAfter = notificationsRefusedOnce(),
+                    answeredInMs = SystemClock.elapsedRealtime() - notificationsAskedAt
+                )
+            if (NotificationRequestRules.needsSettings(answer)) {
+                // Once resumed, or leaving would look like the Home button.
+                window.decorView.post { openNotificationSettings() }
+            }
         }
+    private var notificationsRefusedOnce = false
+    private var notificationsAskedAt = 0L
 
     private val raOfflineProxyControlPermissionLauncher =
         registerForActivityResult(
@@ -1703,10 +1719,23 @@ class MainActivity : ComponentActivity() {
                 PackageManager.PERMISSION_GRANTED
         ) {
             pendingExternalNavigation = true
+            notificationsRefusedOnce = notificationsRefusedOnce()
+            notificationsAskedAt = SystemClock.elapsedRealtime()
             notificationPermissionLauncher.launch(
                 Manifest.permission.POST_NOTIFICATIONS
             )
         }
+    }
+
+    private fun notificationsRefusedOnce(): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+
+    private fun openNotificationSettings() {
+        launchExternalActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        )
     }
 
     internal fun copyDiagnostics() {

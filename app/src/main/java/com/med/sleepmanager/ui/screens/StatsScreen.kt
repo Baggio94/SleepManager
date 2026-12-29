@@ -460,7 +460,7 @@ internal fun formatPercentOneDecimal(value: Double): String =
     String.format(Locale.US, "%.1f", value)
 
 internal fun formatPercentTwoDecimals(value: Double): String =
-    String.format(Locale.getDefault(), "%.2f", value)
+    String.format(Locale.US, "%.2f", value)
 
 /** Something SleepManager changed for the sleep could not be put back. */
 @Composable
@@ -500,27 +500,6 @@ internal fun PendingRestoreCard(
             onForget,
             colors = problemButtonColors()
         )
-    }
-}
-
-internal fun formatBatteryChange(
-    session: BatterySleepStore.SleepSession
-): String {
-    val precise = session.preciseBatteryChangePercent
-    if (precise != null && precise.isFinite()) {
-        val magnitude = formatPercentTwoDecimals(kotlin.math.abs(precise))
-        return when {
-            precise > 0.0 -> "+$magnitude%"
-            precise < 0.0 -> "−$magnitude%"
-            else -> "0.00%"
-        }
-    }
-
-    val delta = session.endPercent - session.startPercent
-    return when {
-        delta > 0 -> "+${delta}%"
-        delta < 0 -> "−${-delta}%"
-        else -> "0%"
     }
 }
 

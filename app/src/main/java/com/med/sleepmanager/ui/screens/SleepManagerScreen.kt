@@ -97,7 +97,7 @@ import com.med.sleepmanager.ui.components.PageScroll
 import com.med.sleepmanager.ui.components.LocalAppMessages
 import com.med.sleepmanager.ui.components.QuietButton
 import com.med.sleepmanager.ui.components.SideNavigation
-import com.med.sleepmanager.ui.components.SideNavigationWidth
+import com.med.sleepmanager.ui.components.sideNavigationWidth
 import com.med.sleepmanager.ui.components.fadingEdges
 import com.med.sleepmanager.ui.controller.ControllerHint
 import com.med.sleepmanager.ui.controller.FocusMemory
@@ -255,7 +255,7 @@ internal fun SleepManagerScreen(
         deviceCheckItems(
             environment = environment,
             reliability = liveState.currentBackgroundReliability,
-            usesExactAlarms = liveState.customDelayEnabled || liveState.periodicSyncWhileSleeping,
+            usesExactAlarms = liveState.customDelayEnabled,
             lidExpected = isExpectedThorClamshell
         )
 
@@ -391,7 +391,7 @@ internal fun SleepManagerScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 // Centered on the page, above the controller hints or the bottom menu.
                 .padding(
-                    start = if (wideWindow && environment.setupComplete) SideNavigationWidth else 0.dp,
+                    start = if (wideWindow && environment.setupComplete) sideNavigationWidth() else 0.dp,
                     bottom = if (wideWindow) 40.dp else 72.dp
                 )
         )
@@ -536,7 +536,7 @@ internal fun SleepManagerScreen(
             val safeWidth =
                 maxWidth - insets.calculateStartPadding(direction) - insets.calculateEndPadding(direction)
             val sideMenu = safeWidth >= 600.dp
-            val pageWidth = if (sideMenu) safeWidth - SideNavigationWidth else safeWidth
+            val pageWidth = if (sideMenu) safeWidth - sideNavigationWidth() else safeWidth
             val screenHeight =
                 maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
             val pageInsets =
@@ -558,7 +558,12 @@ internal fun SleepManagerScreen(
                 ) {
                     val lastSession = batteryStats.sessionToShow
                     val blocker =
-                        remember(lastSession, localRevision, liveState.pauseGameEnabled) {
+                        remember(
+                            lastSession,
+                            localRevision,
+                            liveState.pauseGameEnabled,
+                            environment.directRadioAvailable
+                        ) {
                             blockerOf(context, lastSession, liveState.pauseGameEnabled, environment)
                         }
                     when (subPage) {
@@ -644,13 +649,14 @@ internal fun SleepManagerScreen(
                             PageHeader(stringResource(R.string.close_apps)) {
                                 QuietButton(
                                     stringResource(R.string.done),
-                                    onClick = {
-                                        localRevision++
-                                        subPage = null
-                                    }
+                                    onClick = { subPage = null }
                                 )
                             }
-                            CloseAppsPage(context, Modifier.weight(1f).fillMaxWidth())
+                            CloseAppsPage(
+                                context = context,
+                                onChanged = { localRevision++ },
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
                         }
 
                         null -> when (currentSection) {
@@ -756,7 +762,11 @@ internal fun SleepManagerScreen(
                                                     cleaning?.enabled == true && !cleaning.closesOpenApp,
                                                 protectFromCleaner =
                                                     AppPreferences.protectOpenAppFromCleaning(context),
-                                                appsToClose = AppPreferences.closeAppsDuringSleep(context).size,
+                                                appsToClose =
+                                                    (
+                                                        AppPreferences.closeAppsDuringSleep(context) -
+                                                            environment.missingAppsToClose
+                                                    ).size,
                                                 onPauseSoundChange = onPauseGameChange,
                                                 onStatusBarFixChange = onRestoreFullScreenChange,
                                                 onWarnWhenBlockedChange = {

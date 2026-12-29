@@ -1,5 +1,6 @@
 package com.med.sleepmanager.ui.screens
 
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +25,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -34,6 +37,7 @@ import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.rules.LiveStateRules
 import com.med.sleepmanager.rules.RadioTextRules
+import com.med.sleepmanager.rules.ScheduleRules
 import com.med.sleepmanager.rules.SleepEffect
 import com.med.sleepmanager.ui.components.AttentionCard
 import com.med.sleepmanager.ui.components.CardShape
@@ -510,6 +514,9 @@ internal fun ConditionOptions(
     onScheduleStartChange: (Int) -> Unit,
     onScheduleEndChange: (Int) -> Unit
 ) {
+    val context = LocalContext.current
+    // Follows the 12 or 24-hour choice made in the Android settings.
+    val clock = remember(context) { DateFormat.getTimeFormat(context) }
     OptionList("condition_options") {
         SettingsCard {
             StepperRow(
@@ -580,7 +587,7 @@ internal fun ConditionOptions(
                         StepperRow(
                             title = stringResource(R.string.condition_from),
                             subtitle = null,
-                            value = formatTime(scheduleStartMinutes),
+                            value = ScheduleRules.timeOfDay(scheduleStartMinutes, clock),
                             canDecrease = true,
                             canIncrease = true,
                             onStep = { onScheduleStartChange(stepSchedule(scheduleStartMinutes, it)) },
@@ -589,7 +596,7 @@ internal fun ConditionOptions(
                         StepperRow(
                             title = stringResource(R.string.condition_to),
                             subtitle = null,
-                            value = formatTime(scheduleEndMinutes),
+                            value = ScheduleRules.timeOfDay(scheduleEndMinutes, clock),
                             canDecrease = true,
                             canIncrease = true,
                             onStep = { onScheduleEndChange(stepSchedule(scheduleEndMinutes, it)) },

@@ -55,7 +55,11 @@ private class ClosableApp(val packageName: String, val label: String, val icon: 
 
 /** Lets the user choose apps to close each time the device sleeps. */
 @Composable
-internal fun CloseAppsPage(context: Context, modifier: Modifier = Modifier) {
+internal fun CloseAppsPage(
+    context: Context,
+    onChanged: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val apps by produceState<List<ClosableApp>?>(null, context) {
         value = withContext(Dispatchers.IO) { loadApps(context) }
     }
@@ -98,6 +102,7 @@ internal fun CloseAppsPage(context: Context, modifier: Modifier = Modifier) {
                 onCheckedChange = { close ->
                     AppPreferences.setCloseAppDuringSleep(context, app.packageName, close)
                     selected = AppPreferences.closeAppsDuringSleep(context)
+                    onChanged()
                 }
             )
         }

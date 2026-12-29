@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -422,7 +423,8 @@ private fun RowText(
         if (subtitle != null) {
             Text(
                 subtitle,
-                style = MaterialTheme.typography.labelLarge,
+                // Balances two lines, instead of leaving one word alone.
+                style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)
             )
         }

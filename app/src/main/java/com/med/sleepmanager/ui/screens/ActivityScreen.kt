@@ -34,7 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.EventHistoryStore
 import com.med.sleepmanager.ui.activity.ActivityEntries
@@ -181,7 +180,8 @@ private fun EntrySteps(context: Context, entry: ActivityEntry, content: Color, q
         // Follows the text size, so that every step starts at the same place.
         val timeWidth =
             with(LocalDensity.current) {
-                (if (DateFormat.is24HourFormat(context)) 46.sp else 82.sp).toDp()
+                MaterialTheme.typography.bodyMedium.fontSize.toDp() *
+                    if (DateFormat.is24HourFormat(context)) 2.9f else 5.1f
             }
         var previousTime: String? = null
         entry.steps.forEach { step ->

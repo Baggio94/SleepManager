@@ -278,12 +278,6 @@ object AppPreferences {
     fun setScheduleEndMinutes(context: Context, value: Int) =
         prefs(context).edit().putInt(KEY_SCHEDULE_END_MINUTES, value.coerceIn(0, 1439)).apply()
 
-    fun hasAdvancedConditions(context: Context): Boolean =
-        batteryConditionEnabled(context) ||
-            notChargingOnly(context) ||
-            batterySaverMode(context) != BATTERY_SAVER_IGNORE ||
-            scheduleEnabled(context)
-
     const val BATTERY_SAVER_IGNORE = "ignore"
     const val BATTERY_SAVER_ON = "on"
     const val BATTERY_SAVER_OFF = "off"
