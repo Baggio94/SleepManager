@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.wifi.WifiManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.med.sleepmanager.protocol.HelperCyclePolicy
@@ -32,6 +33,7 @@ open class SleepManagerHelperReceiver : BroadcastReceiver() {
         private const val KEY_BT_CHANGED = "bt_changed"
         private const val KEY_WIFI_MANAGED = "wifi_managed"
         private const val KEY_BT_MANAGED = "bt_managed"
+        private const val KEY_BT_TURNED_ON_AT = "bt_turned_on_at"
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
@@ -201,6 +203,10 @@ open class SleepManagerHelperReceiver : BroadcastReceiver() {
             HelperCyclePolicy.bluetoothOnBeforeSleep(
                 safeBluetoothState(bluetooth),
                 isBluetoothSettingOn(context),
+                HelperCyclePolicy.bluetoothJustTurnedOn(
+                    prefs.getLong(KEY_BT_TURNED_ON_AT, 0L),
+                    SystemClock.elapsedRealtime()
+                ),
                 airplaneModeOn
             )
 
@@ -544,6 +550,10 @@ open class SleepManagerHelperReceiver : BroadcastReceiver() {
             prefs.edit()
                 .clear()
                 .putLong(KEY_LAST_RESTORED_CYCLE_ID, effectiveCycleId)
+                .putLong(
+                    KEY_BT_TURNED_ON_AT,
+                    if (bluetoothRestoreAttempted) SystemClock.elapsedRealtime() else 0L
+                )
                 .commit()
         } else {
             prefs.edit()

@@ -76,15 +76,31 @@ public final class HelperCyclePolicy {
     }
 
     /**
+     * Longer than the half second Android needs to record that Bluetooth is on,
+     * and too short for someone to wake the device and turn Bluetooth off.
+     */
+    private static final long BLUETOOTH_REQUEST_FRESH_MS = 3_000L;
+
+    /**
      * Right after a wake, Bluetooth is still turning on: Android reports it as
-     * off, but its setting is already on. In airplane mode the setting can stay
-     * on while Bluetooth is off, so only the real state counts there.
+     * off, and its setting only follows about half a second later. Until then,
+     * only the Helper knows that it has just asked for it. In airplane mode the
+     * setting can stay on while Bluetooth is off, so only the real state counts
+     * there.
      */
     public static boolean bluetoothOnBeforeSleep(
             boolean enabled,
             boolean settingOn,
+            boolean justTurnedOn,
             boolean airplaneModeOn
     ) {
-        return enabled || (settingOn && !airplaneModeOn);
+        return enabled || ((settingOn || justTurnedOn) && !airplaneModeOn);
+    }
+
+    /** Both times count from the last start of the device; 0 means never. */
+    public static boolean bluetoothJustTurnedOn(long requestedAt, long now) {
+        return requestedAt > 0L
+                && now >= requestedAt
+                && now - requestedAt < BLUETOOTH_REQUEST_FRESH_MS;
     }
 }
