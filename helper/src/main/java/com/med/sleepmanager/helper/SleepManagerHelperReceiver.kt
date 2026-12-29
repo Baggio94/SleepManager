@@ -196,8 +196,13 @@ open class SleepManagerHelperReceiver : BroadcastReceiver() {
         val bluetooth = bluetoothAdapter(context)
 
         val wifiWasOn = safeWifiState(wifiManager)
-        val bluetoothWasOn = safeBluetoothState(bluetooth)
         val airplaneModeOn = isAirplaneModeOn(context)
+        val bluetoothWasOn =
+            HelperCyclePolicy.bluetoothOnBeforeSleep(
+                safeBluetoothState(bluetooth),
+                isBluetoothSettingOn(context),
+                airplaneModeOn
+            )
 
         val wifiChangeExpected = manageWifi && wifiWasOn
         val bluetoothChangeExpected = manageBluetooth && bluetoothWasOn
@@ -633,6 +638,18 @@ open class SleepManagerHelperReceiver : BroadcastReceiver() {
             ) == 1
         } catch (t: Throwable) {
             Log.e(TAG, "Unable to read Airplane mode state", t)
+            false
+        }
+
+    private fun isBluetoothSettingOn(context: Context): Boolean =
+        try {
+            Settings.Global.getInt(
+                context.contentResolver,
+                Settings.Global.BLUETOOTH_ON,
+                0
+            ) == 1
+        } catch (t: Throwable) {
+            Log.e(TAG, "Unable to read the Bluetooth setting", t)
             false
         }
 

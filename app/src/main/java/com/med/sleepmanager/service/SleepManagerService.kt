@@ -47,7 +47,9 @@ import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperStateReceiver
 import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.SyncthingController
+import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
+import com.med.sleepmanager.integration.connector.ConnectorSleepResult
 import com.med.sleepmanager.integration.connector.JamesDspConnector
 import com.med.sleepmanager.integration.connector.RaOfflineProxyConnector
 import com.med.sleepmanager.integration.connector.SyncthingConnector
@@ -183,7 +185,17 @@ class SleepManagerService : Service() {
             )
             batterySaver.onExternalPowerChanged(connected = true)
         } else {
-            batterySaver.onExternalPowerChanged(connected = false)
+            if (
+                sleepCycleRuntimeState.skippedByConditions &&
+                AppPreferences.isEnabled(this) &&
+                isEffectivelySleepingNow() &&
+                SleepConditionEvaluator.evaluate(this).met
+            ) {
+                Log.i(TAG, "Unplugged during a skipped sleep -> applying sleep actions")
+                performFreshSleepActions()
+            } else {
+                batterySaver.onExternalPowerChanged(connected = false)
+            }
         }
     }
 
@@ -598,6 +610,12 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(
                         externalPowerDisconnectRecheckRunnable
                     )
+                    if (
+                        sleepCycleRuntimeState.skippedByConditions &&
+                        isEffectivelySleepingNow()
+                    ) {
+                        keepAwakeAfterUnplug()
+                    }
                     handler.postDelayed(
                         externalPowerDisconnectRecheckRunnable,
                         EXTERNAL_POWER_DISCONNECT_RECHECK_MS
@@ -1102,7 +1120,7 @@ class SleepManagerService : Service() {
                 return START_NOT_STICKY
             }
 
-            if (isEffectivelySleepingNow() && !SleepCycleStore.isActive(this)) {
+            if (isEffectivelySleepingNow() && startsNewSleep()) {
                 Log.i(TAG, "Custom sleep delay elapsed -> evaluating advanced rules")
                 performFreshSleepActions()
             }
@@ -1112,6 +1130,11 @@ class SleepManagerService : Service() {
         if (!AppPreferences.isEnabled(this)) {
             stopSelf()
             return START_NOT_STICKY
+        }
+
+        if (disableRestoreState.isRequested) {
+            Log.i(TAG, "Turned on again during the restore -> continuing as a normal wake")
+            disableRestoreState.complete()
         }
 
         if (!receiverRegistered) registerScreenReceiver()
@@ -1295,6 +1318,8 @@ class SleepManagerService : Service() {
 
         startOwnedDeviceControlRestoreForDisable()
         maybeRestoreOwnedBasicSyncState()
+        SleepCycleStore.markWakeStarted(this)
+        UninstalledAppRestores.forget(this, "Disable")
         tailscaleVerifier.prepareForWake()
         restorePendingJamesDsp()
         restorePendingKeyMapper()
@@ -1404,6 +1429,11 @@ class SleepManagerService : Service() {
         disableRestoreState.complete()
         helperNetworkRestoreHandoffState.clear()
 
+        if (AppPreferences.isEnabled(this)) {
+            Log.i(TAG, "Turned on again during the restore -> service keeps running")
+            return
+        }
+
         if (!shouldForceStop) {
             DiagnosticsStateStore.recordEvent(this, "SleepManager disabled")
         }
@@ -1449,7 +1479,19 @@ class SleepManagerService : Service() {
         handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
 
         val existingCycle = SleepCycleStore.current(this)
-        if (sleepCycleRuntimeState.actionsApplied || existingCycle.active) {
+        val newSleep =
+            !sleepCycleRuntimeState.actionsApplied && startsNewSleep(existingCycle)
+        if (newSleep && existingCycle.active) {
+            Log.i(
+                TAG,
+                "Screen OFF while cycle=${existingCycle.cycleId} is still being restored " +
+                    "-> starting a new sleep"
+            )
+            raOfflineProxyCoordinator?.cancelRestore()
+            raOfflineProxyRestoreInFlight = false
+            tailscaleVerifier.cancel()
+        }
+        if (!newSleep) {
             sleepCycleRuntimeState.markActionsApplied()
             gamePause.pauseForSleep()
 
@@ -1587,6 +1629,26 @@ class SleepManagerService : Service() {
         }
 
         performFreshSleepActions()
+    }
+
+    private fun startsNewSleep(
+        cycle: SleepCycleStore.Snapshot = SleepCycleStore.current(this)
+    ): Boolean {
+        if (!cycle.active) return true
+        val radiosManaged =
+            AppPreferences.manageWifi(this) || AppPreferences.manageBluetooth(this)
+        return SleepWakePolicy.startsNewSleep(
+            cycleActive = true,
+            wakeStarted = cycle.wakeStarted,
+            directRadiosPending =
+                DirectRadioStore.isPendingForCycle(this, cycle.cycleId),
+            helperRestorePending =
+                cycle.helperExpected &&
+                    !cycle.helperRestored &&
+                    HelperController.isInstalled(this),
+            helperUsedAgain =
+                radiosManaged && RadioController.backend(this) == RadioBackend.HELPER
+        )
     }
 
     private fun performFreshSleepActions() {
@@ -1987,6 +2049,15 @@ class SleepManagerService : Service() {
         } else {
             null
         }
+        if (
+            tailscale &&
+            tailscaleResult?.attempted != true &&
+            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
+                ?.restoreToken == TailscaleConnector.TOKEN_RESTORE
+        ) {
+            // Still reconnecting from the previous wake: it must not finish now.
+            TailscaleController.sendDisconnect(this)
+        }
 
         if (
             tailscaleResult?.attempted == true &&
@@ -2054,11 +2125,23 @@ class SleepManagerService : Service() {
                 false
             }
 
+        // Still being restored from the previous wake: its current state is not
+        // the one to go back to.
+        val basicSyncStillToRestore =
+            SleepCycleStore.connectorChange(this, BasicSyncConnector.id)?.restoreToken
         val basicSyncResult =
-            if (basicSync && !keepBasicSyncStopped) {
-                BasicSyncConnector.sleep(this)
-            } else {
-                null
+            when {
+                !basicSync || keepBasicSyncStopped -> null
+                basicSyncStillToRestore != null -> {
+                    val sent = BasicSyncController.sendStop(this)
+                    ConnectorSleepResult(
+                        attempted = sent,
+                        changed = sent,
+                        restoreToken = basicSyncStillToRestore,
+                        detail = "Previous restore not finished"
+                    )
+                }
+                else -> BasicSyncConnector.sleep(this)
             }
 
         if (basicSyncResult?.changed == true) {
@@ -2860,6 +2943,16 @@ class SleepManagerService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+    /** Once per unplug: long enough to check the conditions and turn things off. */
+    private fun keepAwakeAfterUnplug() {
+        getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:unplugged")
+            ?.acquire(
+                EXTERNAL_POWER_DISCONNECT_RECHECK_MS +
+                    SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
+            )
+    }
+
     private fun acquireSleepTransitionWakeLock(
         timeoutMs: Long = SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
     ) {
@@ -2993,6 +3086,8 @@ class SleepManagerService : Service() {
             tailscaleVerifier.prepareForWake()
         }
 
+        SleepCycleStore.markWakeStarted(this)
+        UninstalledAppRestores.forget(this, "Wake")
         restorePendingJamesDsp()
         restorePendingKeyMapper()
         restorePendingRaOfflineProxyImmediately()

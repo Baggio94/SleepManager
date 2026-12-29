@@ -25,7 +25,7 @@
 ### New icon
 - SleepManager has a new icon, a crescent and a star, also used in the status bar, in notifications and for the Quick Settings tile. It follows themed icons on Android 13 and later.
 - The Quick Settings tile always says On or Off below its name.
-- The Helper has its own icon, the same drawing in reversed colors, so that it is easy to recognize in Android settings and during installation. Helper **1.1.8 / versionCode 1122**, otherwise unchanged.
+- The Helper has its own icon, the same drawing in reversed colors, so that it is easy to recognize in Android settings and during installation. Helper **1.1.8 / versionCode 1122**.
 
 ### Controller support
 - Every action works with a controller as well as with a finger: D-pad to move, A to select, B to go back, L1 and R1 to change page. A clear frame shows what is selected, and button hints appear only while a controller is used.
@@ -55,6 +55,15 @@ On devices with direct system control:
 - Wi-Fi no longer stays on for the whole sleep when SleepManager is not allowed to control RAOfflineProxy, which could empty the battery within days. RAOfflineProxy is left running and Wi-Fi turns off as chosen.
 - When RAOfflineProxy is busy or does not answer, SleepManager waits 5 minutes at most, then turns Wi-Fi off.
 - Activity says why RAOfflineProxy was left running and what to do.
+
+### Sleep and wake
+- Wi-Fi and Bluetooth no longer stay on for a whole sleep when the device goes back to sleep before an app, such as Tailscale or RAOfflineProxy, is restored. With the Helper, nothing was turned off in that case.
+- With the Helper, Bluetooth no longer stays on when the device goes back to sleep within a second of waking.
+- An app uninstalled during sleep no longer blocks the next sleeps.
+- SleepManager keeps running when it is turned off and on again right after a wake.
+- With **Only when unplugged**, unplugging the device while it sleeps now starts the sleep actions.
+- Direct system control is found even when it becomes available after SleepManager has started.
+- After turning off **Force SELinux**, reopening SleepManager is enough to detect the lid sensor.
 
 ### Recent apps
 - SleepManager now appears in recent apps like any other app and reopens where you left it.

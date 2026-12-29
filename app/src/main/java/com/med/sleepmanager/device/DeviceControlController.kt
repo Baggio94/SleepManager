@@ -20,7 +20,7 @@ object DeviceControlController {
     private const val CHARGING_SEPARATION_KEY = "is_charging_separation"
 
     @Volatile
-    private var directRadioControlCached: Boolean? = null
+    private var directRadioControlConfirmed = false
 
     data class ControlCapabilities(
         val pServerAvailable: Boolean,
@@ -76,9 +76,11 @@ object DeviceControlController {
      * Harmless capability probe for the OEM PServer backend. Brand/model names
      * are intentionally not used: if the binder can execute as uid 0, the
      * documented radio commands validated by SleepManager are available.
+     * Only a success is remembered: the service can start before the backend,
+     * or the user can allow access later.
      */
     fun supportsDirectRadioControl(): Boolean {
-        directRadioControlCached?.let { return it }
+        if (directRadioControlConfirmed) return true
 
         val ready =
             executePrivileged("id -u")
@@ -87,7 +89,7 @@ object DeviceControlController {
                 ?.map(String::trim)
                 ?.any { it == "0" } == true
 
-        directRadioControlCached = ready
+        if (ready) directRadioControlConfirmed = true
         return ready
     }
 

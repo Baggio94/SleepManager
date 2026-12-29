@@ -74,4 +74,17 @@ public final class HelperCyclePolicy {
 
         return RestoreDecision.RESTORE_ACTIVE;
     }
+
+    /**
+     * Right after a wake, Bluetooth is still turning on: Android reports it as
+     * off, but its setting is already on. In airplane mode the setting can stay
+     * on while Bluetooth is off, so only the real state counts there.
+     */
+    public static boolean bluetoothOnBeforeSleep(
+            boolean enabled,
+            boolean settingOn,
+            boolean airplaneModeOn
+    ) {
+        return enabled || (settingOn && !airplaneModeOn);
+    }
 }

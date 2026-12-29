@@ -6,7 +6,7 @@ All enabled conditions use **AND logic**: every enabled condition must be true f
 
 - **Delay before sleep** — wait before sleep actions start, from 5 seconds to 1 hour. See [Sleep Behavior](https://github.com/Baggio94/SleepManager/wiki/Sleep-Behavior).
 - **Only below a battery level** — run sleep actions only when the battery is below the selected level.
-- **Only when unplugged** — run sleep actions only when the device is not charging.
+- **Only when unplugged** — run sleep actions only when the device is not charging. If you unplug it while it sleeps, they start then.
 - **Only at certain hours** — restrict sleep actions to a selected time window.
 - **Android Battery Saver** — run sleep actions only when Android Battery Saver is on or off, or ignore its state.
 

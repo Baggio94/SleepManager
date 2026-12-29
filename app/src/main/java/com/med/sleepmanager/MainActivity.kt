@@ -49,6 +49,7 @@ import com.med.sleepmanager.device.BackgroundReliability
 import com.med.sleepmanager.device.BatterySaverSetup
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.RadioController
+import com.med.sleepmanager.device.SysfsAccessCache
 import com.med.sleepmanager.diagnostics.DiagnosticsBuilder
 import com.med.sleepmanager.integration.BasicSyncController
 import com.med.sleepmanager.integration.HelperController
@@ -1130,6 +1131,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        SysfsAccessCache.retryInputAccess()
         if (!RadioController.directAvailable()) {
             registerHelperStateReceiver()
             HelperController.requestState(this)

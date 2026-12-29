@@ -1,6 +1,26 @@
 package com.med.sleepmanager.rules
 
 object SleepWakePolicy {
+    /**
+     * A cycle can stay open after a real wake, while an app is still being
+     * restored. The next sleep must then start afresh, or nothing would be
+     * turned off. Radios that are still off keep their cycle, unless the
+     * Helper gets a new request: it settles the previous one first.
+     */
+    fun startsNewSleep(
+        cycleActive: Boolean,
+        wakeStarted: Boolean,
+        directRadiosPending: Boolean,
+        helperRestorePending: Boolean,
+        helperUsedAgain: Boolean
+    ): Boolean =
+        !cycleActive ||
+            (
+                wakeStarted &&
+                    !directRadiosPending &&
+                    (!helperRestorePending || helperUsedAgain)
+            )
+
     data class WakeDecision(
         val suppressWake: Boolean,
         val cancelSleepDelay: Boolean,

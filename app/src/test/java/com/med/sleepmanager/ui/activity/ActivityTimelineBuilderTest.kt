@@ -24,6 +24,23 @@ class ActivityTimelineBuilderTest {
     }
 
     @Test
+    fun saysThatAnAppIsGoneInsteadOfWaitingForIt() {
+        listOf("Wake", "Disable").forEach { reason ->
+            assertEquals(
+                "Tailscale is no longer installed",
+                ActivityTimelineBuilder.build(
+                    listOf(
+                        EventHistoryStore.Event(
+                            timestamp = 1L,
+                            message = "$reason → Tailscale is no longer installed"
+                        )
+                    )
+                ).single().steps.single().text
+            )
+        }
+    }
+
+    @Test
     fun groupsSleepAndWakeAndKeepsStepsChronological() {
         val groups =
             ActivityTimelineBuilder.build(

@@ -13,6 +13,7 @@ object SleepCycleStore {
     private const val KEY_HELPER_RESTORED = "helper_restored"
     private const val KEY_WIFI_MANAGED = "wifi_managed"
     private const val KEY_BLUETOOTH_MANAGED = "bluetooth_managed"
+    private const val KEY_WAKE_STARTED = "wake_started"
     private const val KEY_RESTORE_PROBLEM = "restore_problem"
     private const val CONNECTOR_PREFIX = "connector."
     private const val CONNECTOR_CHANGED_SUFFIX = ".changed"
@@ -30,12 +31,18 @@ object SleepCycleStore {
         val helperSleepRequested: Boolean,
         val helperRestored: Boolean,
         val wifiManaged: Boolean,
-        val bluetoothManaged: Boolean
+        val bluetoothManaged: Boolean,
+        /** The device really woke up since; only restores are left. */
+        val wakeStarted: Boolean = false
     )
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Apps that the previous sleep still has to restore stay on the list, with
+     * the state they had before it: the next wake restores them.
+     */
     fun begin(
         context: Context,
         helperExpected: Boolean,
@@ -43,8 +50,18 @@ object SleepCycleStore {
         bluetoothManaged: Boolean
     ): Snapshot {
         val now = System.currentTimeMillis()
+        val stillToRestore =
+            prefs(context).all.filterKeys { it.startsWith(CONNECTOR_PREFIX) }
         prefs(context).edit()
             .clear()
+            .apply {
+                stillToRestore.forEach { (key, value) ->
+                    when (value) {
+                        is Boolean -> putBoolean(key, value)
+                        is String -> putString(key, value)
+                    }
+                }
+            }
             .putBoolean(KEY_ACTIVE, true)
             .putLong(KEY_CYCLE_ID, now)
             .putLong(KEY_STARTED_AT, now)
@@ -70,11 +87,18 @@ object SleepCycleStore {
             helperSleepRequested = p.getBoolean(KEY_HELPER_SLEEP_REQUESTED, false),
             helperRestored = p.getBoolean(KEY_HELPER_RESTORED, true),
             wifiManaged = p.getBoolean(KEY_WIFI_MANAGED, false),
-            bluetoothManaged = p.getBoolean(KEY_BLUETOOTH_MANAGED, false)
+            bluetoothManaged = p.getBoolean(KEY_BLUETOOTH_MANAGED, false),
+            wakeStarted = p.getBoolean(KEY_WAKE_STARTED, false)
         )
     }
 
     fun isActive(context: Context): Boolean = current(context).active
+
+    /** From here on, the cycle only waits for what is not restored yet. */
+    fun markWakeStarted(context: Context) {
+        if (!isActive(context)) return
+        prefs(context).edit().putBoolean(KEY_WAKE_STARTED, true).commit()
+    }
 
     fun markHelperSleepRequested(context: Context) {
         prefs(context).edit()

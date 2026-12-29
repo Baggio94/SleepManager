@@ -396,6 +396,9 @@ internal object ActivityTimelineBuilder {
                     )
                 )
 
+            message.endsWith(" is no longer installed") ->
+                return listOf(message.substringAfter("→").trim())
+
             message.startsWith("Wake → BasicSync restored") ->
                 return listOf("BasicSync restored")
 

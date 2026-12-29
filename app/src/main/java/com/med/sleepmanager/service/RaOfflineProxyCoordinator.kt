@@ -178,6 +178,16 @@ internal class RaOfflineProxyCoordinator(
         }
     }
 
+    /** The device sleeps again: the next wake restarts what is still owed. */
+    fun cancelRestore() {
+        restorePending = false
+        restoreCallback = null
+        restoreStartedAt = 0L
+        if (!RaOfflineProxySleepStore.current(appContext).pending) {
+            unregisterObserver()
+        }
+    }
+
     fun shutdown(preservePersistedState: Boolean) {
         generation.incrementAndGet()
         cancelWaitLimit()
@@ -552,6 +562,8 @@ internal class RaOfflineProxyCoordinator(
         success: Boolean,
         detail: String
     ) {
+        if (!restorePending) return
+
         if (success) {
             SleepCycleStore.clearConnectorChange(
                 appContext,

@@ -100,4 +100,17 @@ class HelperCyclePolicyTest {
             HelperCyclePolicy.restoreDecision(false, 0L, 42L, 0L)
         )
     }
+
+    @Test
+    fun bluetoothStillTurningOnAfterAWake_countsAsOn() {
+        assertEquals(true, HelperCyclePolicy.bluetoothOnBeforeSleep(false, true, false))
+        assertEquals(true, HelperCyclePolicy.bluetoothOnBeforeSleep(true, true, false))
+    }
+
+    @Test
+    fun bluetoothTurnedOffByTheUserOrByAirplaneMode_staysOff() {
+        assertEquals(false, HelperCyclePolicy.bluetoothOnBeforeSleep(false, false, false))
+        assertEquals(false, HelperCyclePolicy.bluetoothOnBeforeSleep(false, true, true))
+        assertEquals(true, HelperCyclePolicy.bluetoothOnBeforeSleep(true, true, true))
+    }
 }

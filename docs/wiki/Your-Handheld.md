@@ -4,7 +4,7 @@ SleepManager supports Android 9 (API 28) or newer. Hardware support and firmware
 
 ## AYN
 
-Recent compatible AYN devices can control Wi-Fi and Bluetooth directly, without the Helper. On the AYN Thor, **Force SELinux** may block access to the lid sensor. If Closed-Lid Protection is unavailable, check that setting and restart SleepManager after changing it. Clamshell and Charging Separation controls are offered only when the required hardware and system controls are detected.
+Recent compatible AYN devices can control Wi-Fi and Bluetooth directly, without the Helper. On the AYN Thor, **Force SELinux** may block access to the lid sensor. If Closed-Lid Protection is unavailable, check that setting and reopen SleepManager after changing it. Clamshell and Charging Separation controls are offered only when the required hardware and system controls are detected.
 
 ## Retroid
 
