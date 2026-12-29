@@ -9,6 +9,7 @@ import com.med.sleepmanager.device.SysfsAccessCache
 import com.med.sleepmanager.rules.BatteryCapacityPolicy
 import com.med.sleepmanager.rules.BatteryCapacitySelection
 import com.med.sleepmanager.rules.LastSleepRules
+import com.med.sleepmanager.rules.SleepChargingRules
 import kotlin.math.max
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +31,9 @@ object BatterySleepStore {
     private const val KEY_START_CAPACITY_UAH = "start_capacity_uah"
     private const val KEY_START_CHARGING = "start_charging"
     private const val KEY_SAW_CHARGING = "saw_charging"
+    private const val KEY_PLUGGED_IN_ELAPSED_MS = "plugged_in_elapsed_ms"
+    private const val KEY_PLUGGED_IN_PERCENT = "plugged_in_percent"
+    private const val KEY_PLUGGED_IN_CHARGE_UAH = "plugged_in_charge_uah"
     private const val KEY_START_ELAPSED_MS = "start_elapsed_ms"
     private const val KEY_START_UPTIME_MS = "start_uptime_ms"
     private const val KEY_FALSE_WAKE_COUNT = "false_wake_count"
@@ -242,13 +246,7 @@ object BatterySleepStore {
             .putBoolean(KEY_ACTIVE, true)
             .putLong(KEY_START_TIME, System.currentTimeMillis())
             .putInt(KEY_START_PERCENT, percent)
-            .putInt(
-                KEY_START_CHARGE_UAH,
-                snapshot.capacitySelection.displayedCurrentUah
-                    ?.takeIf { it <= Int.MAX_VALUE.toLong() }
-                    ?.toInt()
-                    ?: Int.MIN_VALUE
-            )
+            .putInt(KEY_START_CHARGE_UAH, chargeUah(snapshot) ?: Int.MIN_VALUE)
             .putLong(
                 KEY_START_CAPACITY_UAH,
                 bestCapacityUah(snapshot) ?: -1L
@@ -261,10 +259,18 @@ object BatterySleepStore {
             .commit()
     }
 
+    /** Keeps the battery as it was when the charger was connected: the sleep may end there. */
     fun noteCharging(context: Context) {
         val p = prefs(context)
-        if (!p.getBoolean(KEY_ACTIVE, false)) return
-        p.edit().putBoolean(KEY_SAW_CHARGING, true).commit()
+        if (!p.getBoolean(KEY_ACTIVE, false) || p.getBoolean(KEY_SAW_CHARGING, false)) return
+
+        val snapshot = currentSnapshot(context)
+        p.edit()
+            .putBoolean(KEY_SAW_CHARGING, true)
+            .putLong(KEY_PLUGGED_IN_ELAPSED_MS, SystemClock.elapsedRealtime())
+            .putInt(KEY_PLUGGED_IN_PERCENT, snapshot.percent ?: -1)
+            .putInt(KEY_PLUGGED_IN_CHARGE_UAH, chargeUah(snapshot) ?: Int.MIN_VALUE)
+            .commit()
     }
 
     fun noteFalseWake(context: Context) {
@@ -291,23 +297,49 @@ object BatterySleepStore {
         val sawCharging = p.getBoolean(KEY_SAW_CHARGING, false)
         val startElapsedMs = p.getLong(KEY_START_ELAPSED_MS, -1L)
         val startUptimeMs = p.getLong(KEY_START_UPTIME_MS, -1L)
+        val pluggedInElapsedMs = p.getLong(KEY_PLUGGED_IN_ELAPSED_MS, -1L)
+        val pluggedInPercent = p.getInt(KEY_PLUGGED_IN_PERCENT, -1)
+        val pluggedInChargeUah = p.getInt(KEY_PLUGGED_IN_CHARGE_UAH, Int.MIN_VALUE)
         val falseWakeCount =
             p.getInt(KEY_FALSE_WAKE_COUNT, 0).coerceAtLeast(0)
 
         val endElapsedMs = SystemClock.elapsedRealtime()
         val endUptimeMs = SystemClock.uptimeMillis()
         val end = currentSnapshot(context)
-        val endPercent = end.percent
+        val wakePercent = end.percent
+        val wakeChargeUah = chargeUah(end)
 
         clearActiveSession(p)
 
-        if (startedAt <= 0L || startPercent !in 0..100 || endPercent == null) {
+        if (startedAt <= 0L || startPercent !in 0..100 || wakePercent == null) {
             return null
         }
 
         val endedAt = System.currentTimeMillis()
         val duration = max(0L, endedAt - startedAt)
-        val chargedDuringSleep = startCharging || sawCharging || end.charging
+        val chargedDuringSleep =
+            SleepChargingRules.chargedDuringSleep(
+                startedCharging = startCharging,
+                pluggedInForMs =
+                    when {
+                        !sawCharging -> null
+                        pluggedInElapsedMs < 0L -> duration
+                        else -> endElapsedMs - pluggedInElapsedMs
+                    },
+                durationMs = duration,
+                chargingAtEnd = end.charging,
+                batteryGained =
+                    wakePercent > startPercent ||
+                        (startChargeUah != Int.MIN_VALUE &&
+                            wakeChargeUah != null &&
+                            wakeChargeUah > startChargeUah)
+            )
+        // The few seconds on the charger before the wake are not part of the drain.
+        val endsPluggedIn = sawCharging && !chargedDuringSleep
+        val endPercent =
+            pluggedInPercent.takeIf { endsPluggedIn && it in 0..100 } ?: wakePercent
+        val endCounter =
+            pluggedInChargeUah.takeIf { endsPluggedIn && it != Int.MIN_VALUE } ?: wakeChargeUah
         val drainPercent = max(0, startPercent - endPercent)
 
         val deepSleepMs =
@@ -324,10 +356,6 @@ object BatterySleepStore {
                 null
             }
 
-        val endCounter =
-            end.capacitySelection.displayedCurrentUah
-                ?.takeIf { it <= Int.MAX_VALUE.toLong() }
-                ?.toInt()
         val drainMah =
             if (
                 !chargedDuringSleep &&
@@ -696,6 +724,9 @@ object BatterySleepStore {
             .remove(KEY_START_CAPACITY_UAH)
             .remove(KEY_START_CHARGING)
             .remove(KEY_SAW_CHARGING)
+            .remove(KEY_PLUGGED_IN_ELAPSED_MS)
+            .remove(KEY_PLUGGED_IN_PERCENT)
+            .remove(KEY_PLUGGED_IN_CHARGE_UAH)
             .remove(KEY_START_ELAPSED_MS)
             .remove(KEY_START_UPTIME_MS)
             .remove(KEY_FALSE_WAKE_COUNT)
@@ -766,6 +797,11 @@ object BatterySleepStore {
                 session.preciseBatteryChangePercent ?: -derived
         )
     }
+
+    private fun chargeUah(snapshot: BatterySnapshot): Int? =
+        snapshot.capacitySelection.displayedCurrentUah
+            ?.takeIf { it <= Int.MAX_VALUE.toLong() }
+            ?.toInt()
 
     private fun bestCapacityUah(snapshot: BatterySnapshot): Long? =
         snapshot.capacitySelection.selectedFullUah

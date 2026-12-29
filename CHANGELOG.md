@@ -76,6 +76,8 @@ On devices with direct system control:
 - Battery history shows a wake or a charge at once instead of up to a minute later, and percentages are written the same way in every language.
 - Device check no longer asks for exact alarms for the sync every 24 hours, which does not need them. Allowing them could also change the chosen delay.
 - **Allow** opens the notification settings when Android no longer shows its question.
+- A sleep that ends because the device was plugged in shows its deep sleep and counts in the averages. It was shown as a sleep on the charger.
+- Plugging the device in during sleep no longer splits that sleep in two in Activity.
 - The update notification opens **About** even when SleepManager is already open. Reopening SleepManager from recent apps no longer goes back there.
 - Activity tells an app update from a device restart, and no longer shows a Wake entry when the service starts without a sleep before it.
 - Copied logs list the firmware settings that can affect sleep or close background apps.

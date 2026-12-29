@@ -8,6 +8,8 @@ internal enum class ActivityTimelineKind {
     WAKE,
     MAINTENANCE,
     PROTECTION,
+    /** The charger was connected or removed during a sleep. */
+    POWER,
     RECOVERY,
     SYSTEM
 }
@@ -44,6 +46,7 @@ internal object ActivityTimelineBuilder {
     const val TURNED_OFF = " turned off"
     const val BACK_ON = " back on"
 
+    private const val CHARGER_CONNECTED = "External power connected →"
     const val SKIPPED = "Nothing changed: "
     private const val WIFI_WAITS = "Wi-Fi stays on for up to 5 minutes"
     private val NOTHING = setOf(NOTHING_TO_TURN_OFF, NOTHING_TO_TURN_ON)
@@ -129,9 +132,12 @@ internal object ActivityTimelineBuilder {
             message == "Sleep" ||
                 message.startsWith("Sleep →") ||
                 message.startsWith("Sleep skipped →") ||
-                message.startsWith("Pre-sleep sync →") ||
-                message.startsWith("Sleep power ") ->
+                message.startsWith("Pre-sleep sync →") ->
                 ActivityTimelineKind.SLEEP
+
+            message.startsWith("Sleep power ") ||
+                message.startsWith(CHARGER_CONNECTED) ->
+                ActivityTimelineKind.POWER
 
             message == "Wake" ||
                 message.startsWith("Wake →") ||
@@ -382,8 +388,15 @@ internal object ActivityTimelineBuilder {
                     )
                 )
 
-            message.startsWith("Sleep power connected →") ->
-                return listOf("Battery Saver not used while charging")
+            message == "$CHARGER_CONNECTED Battery Saver restore failed" ->
+                return listOf("Battery Saver could not be restored")
+
+            message == "$CHARGER_CONNECTED Battery Saver restored" ||
+                message.startsWith("Sleep power connected →") ->
+                return listOf("Battery Saver turned off when charging started")
+
+            message.startsWith(CHARGER_CONNECTED) ->
+                return emptyList()
 
             message.startsWith("Lid closed dock →") ->
                 return listOf("Charging Separation left unchanged while docked")

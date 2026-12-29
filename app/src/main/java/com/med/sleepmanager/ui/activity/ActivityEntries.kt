@@ -43,6 +43,7 @@ internal object ActivityEntries {
                         asleep && current?.lastKind in
                             setOf(
                                 ActivityTimelineKind.PROTECTION,
+                                ActivityTimelineKind.POWER,
                                 ActivityTimelineKind.MAINTENANCE,
                                 ActivityTimelineKind.RECOVERY
                             )

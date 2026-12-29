@@ -132,6 +132,49 @@ class ActivityEntriesTest {
         assertEquals(90L * minute, entry.endedAt)
     }
 
+    /** Plugging the device in wakes it, right away or hours after it fell asleep. */
+    @Test
+    fun pluggingInDoesNotCutTheSleepInTwo() {
+        listOf(12L, 500L).forEach { plugged ->
+            val entry =
+                entries(
+                    10L to "Sleep → Battery Saver enabled",
+                    10L to "Sleep → Wi-Fi off · Bluetooth off",
+                    plugged to "External power connected → Battery Saver restored",
+                    plugged to "Sleep power connected → Battery Saver deferred",
+                    plugged to "Wake → Wi-Fi restored to previous state · Bluetooth restored to previous state"
+                ).single()
+
+            assertEquals(10L * minute, entry.startedAt)
+            assertEquals(plugged * minute, entry.endedAt)
+            assertEquals("Wi-Fi and Bluetooth turned off, restored on wake", entry.summary)
+            assertEquals(
+                listOf(
+                    "Battery Saver turned on",
+                    "Wi-Fi turned off",
+                    "Bluetooth turned off",
+                    "Battery Saver turned off when charging started",
+                    "Wi-Fi back on",
+                    "Bluetooth back on"
+                ),
+                entry.steps.map { it.text }
+            )
+        }
+    }
+
+    @Test
+    fun aBatterySaverProblemWhenPluggedInIsShown() {
+        val entry =
+            entries(
+                10L to "Sleep → Wi-Fi off",
+                50L to "External power connected → Battery Saver restore failed",
+                90L to "Wake → Wi-Fi restored to previous state"
+            ).single()
+
+        assertTrue(entry.problem)
+        assertEquals("Battery Saver could not be restored", entry.summary)
+    }
+
     @Test
     fun aLateResultJoinsTheLastWake() {
         val entry =
