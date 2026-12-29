@@ -65,6 +65,7 @@ import com.med.sleepmanager.ui.controller.returnsToPage
 import com.med.sleepmanager.ui.feedbackClick
 import com.med.sleepmanager.ui.iconRes
 import com.med.sleepmanager.ui.labelRes
+import com.med.sleepmanager.ui.theme.navigationLabel
 
 private val ItemShape = RoundedCornerShape(16.dp)
 
@@ -73,7 +74,7 @@ private val SideMargins = 14.dp
 /** Wider only for a larger Android font size, so that no page name is cut. */
 @Composable
 private fun sideItemWidth(): Dp {
-    val label = MaterialTheme.typography.labelSmall.fontSize
+    val label = navigationLabel.fontSize
     val size = with(LocalDensity.current) { label.toDp() }
     return (size * 3.6f + 8.dp).coerceAtLeast(70.dp)
 }
@@ -210,7 +211,7 @@ private fun NavigationItem(
         )
         Text(
             stringResource(section.labelRes),
-            style = MaterialTheme.typography.labelSmall,
+            style = navigationLabel,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = content,
             maxLines = 1,

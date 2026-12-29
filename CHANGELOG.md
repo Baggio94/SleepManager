@@ -20,6 +20,7 @@
 - Messages appear inside the app, in the same style, and say what to do when something fails.
 - Cards that open on the spot, in Stats and Activity, open and close smoothly, and the page moves to show them.
 - Pages adapt to wide, 4:3, square and vertical screens.
+- Text is slightly larger on the Retroid Pocket Classic, whose screen is small and very sharp.
 - Existing settings are kept.
 
 ### New icon

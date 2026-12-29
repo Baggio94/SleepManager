@@ -90,7 +90,10 @@ class SetupLayoutTest {
         composeRule.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 CompositionLocalProvider(LocalController provides ControllerState().apply { active = controllerInUse }) {
-                    SleepManagerTheme(useSystemColors = false) {
+                    SleepManagerTheme(
+                        useSystemColors = false,
+                        largerText = device == "Pocket Classic"
+                    ) {
                         SetupScreen(options.toList(), onUseRecommended = {}, onChooseMyself = {}, device = device)
                     }
                 }
