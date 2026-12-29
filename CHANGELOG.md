@@ -6,7 +6,7 @@
 - **App integrations** and **Sync apps** show one card per installed app, with its current state and what happens to it during sleep. A missing permission or an outdated app stands out, with a button to fix it when there is one.
 - **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Game & apps, Sync apps, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown, and descriptions only name what works on it.
 - After a sleep on the charger, Home shows how much the battery gained.
-- **First launch** offers a recommended setup for the device in one press. Both choices show without scrolling, also on small square screens.
+- **First launch** offers a recommended setup for the device in one press. Both choices show without scrolling, and the text grows to fill the screen, from small square consoles to phones.
 - **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
 - First launch and Device check name the device as its maker does, such as "RG 405M" or "Odin 3".
 - **Install the Helper** has its own page, opened from Device check. It explains what Android will ask, why the "older app" warning is normal, and what to do if the install was refused.

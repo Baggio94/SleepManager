@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,22 +35,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.rules.DeviceNames
+import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.components.ControllerHints
 import com.med.sleepmanager.ui.components.HideStatusBar
 import com.med.sleepmanager.ui.components.MainButton
@@ -70,14 +78,19 @@ internal fun SetupScreen(
     HideStatusBar()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("setup_screen")) {
         val sideBySide = maxWidth >= 640.dp
+        val fontScale = LocalDensity.current.fontScale
         val insets = WindowInsets.safeDrawing.asPaddingValues()
-        val height = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
+        // Sized without the status bar, which is about to hide: the page keeps its layout.
+        val top = WindowInsets.displayCutout.asPaddingValues().calculateTopPadding()
+        val height = maxHeight - top - insets.calculateBottomPadding()
+        val free = maxHeight - insets.calculateTopPadding() - insets.calculateBottomPadding()
         // On a low screen, the blue panel only has room for the essentials.
         val low = height < 480.dp
         val welcomeWidth = maxWidth * 0.43f
+        val titleWrap = if (maxWidth < 720.dp) 28.dp else 0.dp
         if (sideBySide) {
             Row(Modifier.fillMaxSize()) {
-                Welcome(
+                WelcomePanel(
                     modifier = Modifier
                         .width(welcomeWidth)
                         .fillMaxHeight()
@@ -88,13 +101,26 @@ internal fun SetupScreen(
                                 WindowInsetsSides.Start + WindowInsetsSides.Vertical
                             )
                         )
-                        .heightIn(min = height)
+                        .heightIn(min = free)
                         .padding(
                             horizontal = if (low) 24.dp else 32.dp,
-                            vertical = if (low) 16.dp else 28.dp
-                        )
+                            vertical = if (low) 20.dp else 28.dp
+                        ),
+                    room = DpSize(
+                        welcomeWidth - insets.calculateStartPadding(LocalLayoutDirection.current) -
+                            (if (low) 48.dp else 64.dp),
+                        height - (if (low) 40.dp else 56.dp)
+                    )
                 )
                 val scroll = rememberScrollState()
+                // On a tall screen, larger text rather than an empty space above the buttons.
+                val roomy = height >= (300.dp + titleWrap + 64.dp * options.size) * fontScale
+                val tight = height < (246.dp + 51.dp * options.size) * fontScale
+                // A very low screen only names the options. The title takes two lines on a narrow one.
+                val titlesOnly =
+                    height < 90.dp + (148.dp + titleWrap + 48.dp * options.size) * fontScale
+                val gap = if (roomy) 18.dp else if (titlesOnly) 6.dp else if (tight) 8.dp else 12.dp
+                val edge = if (titlesOnly) 6.dp else if (tight) 10.dp else if (low) 14.dp else 20.dp
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -105,15 +131,27 @@ internal fun SetupScreen(
                                 WindowInsetsSides.End + WindowInsetsSides.Vertical
                             )
                         )
-                        .heightIn(min = height)
-                        .padding(horizontal = 28.dp, vertical = if (low) 14.dp else 20.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .heightIn(min = free)
+                        .padding(horizontal = 28.dp, vertical = edge),
+                    verticalArrangement = CenteredAboveLast
                 ) {
                     Column(
-                        modifier = Modifier.padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.padding(bottom = gap),
+                        verticalArrangement = Arrangement.spacedBy(gap)
                     ) {
-                        Recommended(options, device)
+                        Recommended(
+                            options,
+                            device,
+                            spacing = gap,
+                            title =
+                                if (roomy) {
+                                    MaterialTheme.typography.titleLarge.copy(fontSize = 25.sp, lineHeight = 32.sp)
+                                } else {
+                                    MaterialTheme.typography.titleLarge
+                                },
+                            large = roomy,
+                            titlesOnly = titlesOnly
+                        )
                         SaveHint()
                     }
                     Choices(onUseRecommended, onChooseMyself)
@@ -123,36 +161,40 @@ internal fun SetupScreen(
             val scroll = rememberScrollState()
             val screen = maxHeight
             // Small square screens: closer together, so that both buttons show at once.
-            val fontScale = LocalDensity.current.fontScale
             val tight = height < (440.dp + 56.dp * options.size) * fontScale
             // Leaves room for the button hints, which come with the first press.
             val smallTitles = height < (364.dp + 48.dp * options.size) * fontScale
             val narrow = maxWidth < 380.dp * fontScale
-            val margin = if (tight) 12.dp else 20.dp
-            // The options and buttons take what they need at the bottom, where
-            // the thumbs are. The welcome fills the rest, so no room is empty.
-            Layout(
+            // On a very low screen, both buttons share a line, then the options lose their descriptions.
+            val oneRow =
+                height < 130.dp + (200.dp + 46.dp * options.size) * fontScale &&
+                    maxWidth >= 145.dp + 262.dp * fontScale
+            val titlesOnly =
+                height < (if (oneRow) 100.dp + (152.dp + 46.dp * options.size) * fontScale
+                else 130.dp + (200.dp + 46.dp * options.size) * fontScale)
+            val tiny = (smallTitles && narrow) || oneRow || titlesOnly
+            val margin = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 12.dp else 20.dp
+            // The options and buttons take what they need at the bottom, where the thumbs
+            // are, and the welcome gets the rest: a card on a console, or a panel and
+            // larger text on a tall screen.
+            val tall = height >= (480.dp + 64.dp * options.size) * fontScale
+            val panel = screen * 0.42f
+            val panelMargin = 24.dp
+            val smallest =
+                when {
+                    tall -> 28
+                    narrow -> 18
+                    else -> 21
+                }
+            val roomWidth = maxWidth - 48.dp
+            // The text keeps its size when the button hints come up.
+            val hints = if (LocalController.current.active) 0.dp else ButtonHintsHeight
+            SubcomposeLayout(
                 modifier = Modifier
                     .controllerScroll(scroll)
-                    .verticalScroll(scroll),
-                content = {
-                    Welcome(
-                        modifier = Modifier.fillMaxWidth(),
-                        headline =
-                            when {
-                                !smallTitles -> 32.sp
-                                narrow -> 21.sp
-                                else -> 24.sp
-                            },
-                        spacing = if (smallTitles) 6.dp else 16.dp,
-                        content = Modifier
-                            .windowInsetsPadding(
-                                WindowInsets.safeDrawing.only(
-                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-                                )
-                            )
-                            .padding(horizontal = 24.dp, vertical = margin)
-                    )
+                    .verticalScroll(scroll)
+            ) { constraints ->
+                val below = subcompose("choices") {
                     Column(
                         modifier = Modifier
                             .windowInsetsPadding(
@@ -161,34 +203,66 @@ internal fun SetupScreen(
                                 )
                             )
                             .padding(horizontal = 24.dp, vertical = margin),
-                        verticalArrangement = Arrangement.spacedBy(if (tight) 8.dp else 16.dp)
+                        verticalArrangement = CenteredAboveLast
                     ) {
-                        Recommended(
-                            options,
-                            device,
-                            spacing = if (tight) 8.dp else 12.dp,
-                            title =
-                                if (smallTitles && narrow) {
-                                    MaterialTheme.typography.titleMedium
-                                } else {
-                                    MaterialTheme.typography.titleLarge
-                                }
-                        )
-                        SaveHint()
-                        Choices(onUseRecommended, onChooseMyself)
+                        val gap = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 8.dp else if (tall) 20.dp else 16.dp
+                        Column(
+                            modifier = Modifier.padding(bottom = gap),
+                            verticalArrangement = Arrangement.spacedBy(gap)
+                        ) {
+                            Recommended(
+                                options,
+                                device,
+                                spacing = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 8.dp else if (tall) 18.dp else 12.dp,
+                                title =
+                                    if (tiny) {
+                                        MaterialTheme.typography.titleMedium
+                                    } else {
+                                        MaterialTheme.typography.titleLarge
+                                    },
+                                large = tall,
+                                titlesOnly = titlesOnly
+                            )
+                            SaveHint()
+                        }
+                        Choices(onUseRecommended, onChooseMyself, oneRow)
                     }
-                }
-            ) { (welcome, choices), constraints ->
-                val below = choices.measure(constraints.copy(minHeight = 0))
+                }.first()
+                val needed = below.maxIntrinsicHeight(constraints.maxWidth)
+                val left = screen.toPx() - needed
                 val above =
-                    welcome.measure(
-                        constraints.copy(
-                            minHeight = (screen.roundToPx() - below.height).coerceAtLeast(0)
-                        )
+                    subcompose("welcome") {
+                        val safe =
+                            Modifier.windowInsetsPadding(
+                                WindowInsets.safeDrawing.only(
+                                    WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+                                )
+                            )
+                        if (tall) {
+                            WelcomePanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                content = safe
+                                    .heightIn(min = panel - top)
+                                    .padding(horizontal = 24.dp, vertical = panelMargin),
+                                room = DpSize(roomWidth, panel - top - panelMargin * 2),
+                                smallest = smallest
+                            )
+                        } else {
+                            WelcomeCard(
+                                modifier = safe.fillMaxWidth().padding(start = 24.dp, top = margin, end = 24.dp),
+                                room = DpSize(roomWidth, left.toDp() - top - margin - hints),
+                                smallest = smallest,
+                                short = titlesOnly
+                            )
+                        }
+                    }.first().measure(constraints.copy(minHeight = 0))
+                val rest =
+                    below.measure(
+                        constraints.copy(minHeight = (screen.roundToPx() - above.height).coerceAtLeast(0))
                     )
-                layout(constraints.maxWidth, above.height + below.height) {
+                layout(constraints.maxWidth, above.height + rest.height) {
                     above.place(0, 0)
-                    below.place(0, above.height)
+                    rest.place(0, above.height)
                 }
             }
         }
@@ -204,39 +278,175 @@ private fun SaveHint() {
     )
 }
 
+/** The last child stays at the bottom, the one above is centered in what is left. */
+private val CenteredAboveLast = object : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        var y = (totalSize - sizes.sum()).coerceAtLeast(0) / 2
+        sizes.forEachIndexed { index, size ->
+            if (index == sizes.lastIndex) y = maxOf(y, totalSize - size)
+            outPositions[index] = y
+            y += size
+        }
+    }
+}
+
+/** The name, then the two sentences, on a blue panel. */
 @Composable
-private fun Welcome(
-    modifier: Modifier,
-    content: Modifier,
-    headline: TextUnit = 32.sp,
-    spacing: Dp = 16.dp
-) {
+private fun WelcomePanel(modifier: Modifier, content: Modifier, room: DpSize, smallest: Int = 24) {
     val colors = MaterialTheme.colorScheme
+    val headline = rememberHeadline(room, smallest, spacing = 12.dp, nameSpacing = 24.dp)
     Box(
         modifier = Modifier.background(colors.primary).then(modifier),
         propagateMinConstraints = true
     ) {
         Column(
             modifier = content,
-            verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically)
+            verticalArrangement =
+                Arrangement.spacedBy(24.dp, if (headline.named) Alignment.Top else Alignment.CenterVertically)
         ) {
-            Text(
-                stringResource(R.string.setup_headline),
-                // On two lines, breaks between the two sentences.
-                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
-                fontSize = headline,
-                lineHeight = headline * 1.16f,
-                letterSpacing = (-0.5).sp,
-                fontWeight = FontWeight.Bold,
-                color = colors.onPrimary
-            )
+            if (headline.named) AppName(colors.onPrimary)
+            Sentences(headline, spacing = 12.dp)
+        }
+    }
+}
+
+/** The name on the page, then the two sentences, or only the first if [short], in a card like the one at the top of Stats. */
+@Composable
+private fun WelcomeCard(modifier: Modifier, room: DpSize, smallest: Int, short: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val side = if (room.width < 340.dp) 14.dp else 20.dp
+    val edge = if (short) 8.dp else if (room.width < 340.dp) 10.dp else 14.dp
+    val headline =
+        rememberHeadline(
+            DpSize(room.width - side * 2, room.height - edge * 2),
+            smallest,
+            spacing = 6.dp,
+            nameSpacing = 10.dp,
+            short = short
+        )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (headline.named) AppName(colors.primary)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.primary, CardShape)
+                .padding(horizontal = side, vertical = edge)
+        ) {
+            Sentences(headline, spacing = 6.dp, short = short)
+        }
+    }
+}
+
+@Composable
+private fun AppName(color: Color) {
+    Row(
+        modifier = Modifier.testTag("setup_name"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(LogoSize), tint = color)
+        Text(stringResource(R.string.app_name), style = nameStyle, color = color)
+    }
+}
+
+@Composable
+private fun Sentences(headline: Headline, spacing: Dp, short: Boolean = false) {
+    val color = MaterialTheme.colorScheme.onPrimary
+    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+        Text(headline.text, style = headlineStyle(LocalTextStyle.current, headline.size), color = color)
+        if (!short) {
             Text(
                 stringResource(R.string.setup_description),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.onPrimary
+                style = descriptionStyle(MaterialTheme.typography.bodyLarge, headline.size),
+                color = color
             )
         }
     }
+}
+
+private class Headline(val text: String, val size: Int, val named: Boolean)
+
+/**
+ * The headline as large as [room] allows, on one line or with one sentence per line, and
+ * whether the name of the app fits above it.
+ */
+@Composable
+private fun rememberHeadline(
+    room: DpSize,
+    smallest: Int,
+    spacing: Dp,
+    nameSpacing: Dp,
+    short: Boolean = false
+): Headline {
+    val oneLine = stringResource(R.string.setup_headline)
+    val twoLines = remember(oneLine) { oneLine.replace(Regex("(?<=\\.) "), "\n") }
+    val description = stringResource(R.string.setup_description)
+    val name = stringResource(R.string.app_name)
+    val nameStyle = nameStyle
+    val base = LocalTextStyle.current
+    val body = MaterialTheme.typography.bodyLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(room, smallest, spacing, nameSpacing, short, oneLine, description, base, body, density) {
+        with(density) {
+            val width = room.width.roundToPx().coerceAtLeast(0)
+            fun largest(text: String, from: Int, height: Int): Int? =
+                (LARGEST_HEADLINE downTo from).firstOrNull { size ->
+                    val title = measurer.measure(text, headlineStyle(base, size), softWrap = false).size
+                    val below =
+                        if (short) {
+                            0
+                        } else {
+                            spacing.roundToPx() +
+                                measurer.measure(
+                                    description,
+                                    descriptionStyle(body, size),
+                                    constraints = Constraints(maxWidth = width)
+                                ).size.height
+                        }
+                    title.width <= width && title.height + below <= height
+                }
+            fun fit(height: Int, named: Boolean): Headline? {
+                val one = largest(oneLine, minOf(smallest, SMALLEST_ON_ONE_LINE), height)
+                val two = if (short) null else largest(twoLines, smallest, height)
+                return when {
+                    // One line is preferred, even slightly smaller.
+                    one != null && one + 4 >= (two ?: 0) -> Headline(oneLine, one, named)
+                    two != null -> Headline(twoLines, two, named)
+                    else -> null
+                }
+            }
+            val height = room.height.roundToPx()
+            val nameHeight = maxOf(measurer.measure(name, nameStyle).size.height, LogoSize.roundToPx())
+            // The name only goes away on a screen too small for both.
+            fit(height - nameHeight - nameSpacing.roundToPx(), named = true)
+                ?: fit(height, named = false)
+                ?: Headline(oneLine, smallest, named = false)
+        }
+    }
+}
+
+private val nameStyle: TextStyle
+    @Composable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+
+private val LogoSize = 22.dp
+private val ButtonHintsHeight = 36.dp
+private const val SMALLEST_ON_ONE_LINE = 26
+private const val LARGEST_HEADLINE = 56
+
+// On two lines, breaks between the two sentences.
+private fun headlineStyle(base: TextStyle, size: Int) =
+    base.copy(
+        fontSize = size.sp,
+        lineHeight = (size * 1.16f).sp,
+        letterSpacing = (-0.5).sp,
+        fontWeight = FontWeight.Bold,
+        lineBreak = LineBreak.Heading
+    )
+
+private fun descriptionStyle(base: TextStyle, headline: Int): TextStyle {
+    val size = (headline * 0.6f).coerceIn(if (headline < 21) 14f else base.fontSize.value, 28f)
+    return base.copy(fontSize = size.sp, lineHeight = (size * 1.35f).sp, lineBreak = LineBreak.Heading)
 }
 
 @Composable
@@ -244,8 +454,11 @@ private fun Recommended(
     options: List<RecommendedOption>,
     device: String,
     spacing: Dp = 12.dp,
-    title: TextStyle = MaterialTheme.typography.titleLarge
+    title: TextStyle = MaterialTheme.typography.titleLarge,
+    large: Boolean = false,
+    titlesOnly: Boolean = false
 ) {
+    val typography = MaterialTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
         Text(
             stringResource(R.string.setup_recommended_for, device),
@@ -257,20 +470,22 @@ private fun Recommended(
                 Icon(
                     painterResource(R.drawable.ic_check),
                     contentDescription = null,
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(if (titlesOnly) 20.dp else 22.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
                 Column {
                     Text(
                         stringResource(option.title),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = if (large) typography.titleMedium else typography.titleSmall,
                         fontWeight = FontWeight.Medium
                     )
-                    Text(
-                        stringResource(option.description),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    if (!titlesOnly) {
+                        Text(
+                            stringResource(option.description),
+                            style = if (large) typography.bodyMedium else typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -278,29 +493,42 @@ private fun Recommended(
 }
 
 @Composable
-private fun Choices(onUseRecommended: () -> Unit, onChooseMyself: () -> Unit) {
+private fun Choices(onUseRecommended: () -> Unit, onChooseMyself: () -> Unit, oneRow: Boolean = false) {
     // With a controller, A works from the first screen on.
     val controller = LocalController.current
     val inputMode = LocalInputModeManager.current
     val recommended = remember { FocusRequester() }
-    LaunchedEffect(controller.active) {
+    LaunchedEffect(controller.active, oneRow) {
         if (controller.active) {
             awaitFrame()
             inputMode.requestInputMode(InputMode.Keyboard)
             runCatching { recommended.requestFocus() }
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val main = @Composable { modifier: Modifier ->
         MainButton(
             stringResource(R.string.setup_use_recommended),
             onUseRecommended,
-            Modifier.fillMaxWidth().focusRequester(recommended).testTag("use_recommended")
+            modifier.focusRequester(recommended).testTag("use_recommended")
         )
+    }
+    val quiet = @Composable {
         QuietButton(
             stringResource(R.string.setup_choose_myself),
             onChooseMyself,
             Modifier.testTag("choose_myself")
         )
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (oneRow) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                main(Modifier.weight(1f))
+                quiet()
+            }
+        } else {
+            main(Modifier.fillMaxWidth())
+            quiet()
+        }
         ControllerHints(showPages = false)
     }
 }

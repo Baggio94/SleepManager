@@ -337,6 +337,7 @@
     <string name="condition_any">Any</string>
     <string name="condition_when_on">Only when on</string>
     <string name="condition_when_off">Only when off</string>
+    <string name="app_name">SleepManager</string>
     <string name="setup_headline">@string/about_tagline</string>
     <string name="setup_description">Better standby for Android handhelds.</string>
     <string name="setup_save_hint">Save your game before a long sleep. Android can still close it when memory runs low.</string>
