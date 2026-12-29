@@ -1,7 +1,9 @@
 package com.med.sleepmanager.rules
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateFlowRulesTest {
@@ -12,6 +14,13 @@ class UpdateFlowRulesTest {
         )
         assertEquals(listOf(UpdateTarget.APP), UpdateFlowRules.order(app = true, helper = false))
         assertEquals(listOf(UpdateTarget.HELPER), UpdateFlowRules.order(app = false, helper = true))
+    }
+
+    @Test fun anUpdateNotificationIsAnsweredOnlyOnce() {
+        assertTrue(UpdateFlowRules.opensUpdates(requested = true, restored = false, fromRecentApps = false))
+        assertFalse(UpdateFlowRules.opensUpdates(requested = true, restored = true, fromRecentApps = false))
+        assertFalse(UpdateFlowRules.opensUpdates(requested = true, restored = false, fromRecentApps = true))
+        assertFalse(UpdateFlowRules.opensUpdates(requested = false, restored = false, fromRecentApps = false))
     }
 
     @Test fun leavingTheInstallerSaysWhy() {

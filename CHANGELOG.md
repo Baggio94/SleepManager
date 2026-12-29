@@ -6,7 +6,7 @@
 - **App integrations** and **Sync apps** show one card per installed app, with its current state and what happens to it during sleep. A missing permission or an outdated app stands out, with a button to fix it when there is one.
 - **Home** shows how well the device last slept and the few options most people change. Everything else is on the **Sleep** page, sorted into Wireless & battery, Game & apps, Sync apps, App integrations, Lid & dock, and Delay & conditions. Sections a device cannot use are not shown, and descriptions only name what works on it.
 - After a sleep on the charger, Home shows how much the battery gained.
-- **First launch** offers a recommended setup for the device in one press.
+- **First launch** offers a recommended setup for the device in one press. Both choices show without scrolling, also on small square screens.
 - **Device check** gathers the permissions and device settings SleepManager needs, with a button for each one that needs attention.
 - First launch and Device check name the device as its maker does, such as "RG 405M" or "Odin 3".
 - **Install the Helper** has its own page, opened from Device check. It explains what Android will ask, why the "older app" warning is normal, and what to do if the install was refused.
@@ -76,6 +76,7 @@ On devices with direct system control:
 - Battery history shows a wake or a charge at once instead of up to a minute later, and percentages are written the same way in every language.
 - Device check no longer asks for exact alarms for the sync every 24 hours, which does not need them. Allowing them could also change the chosen delay.
 - **Allow** opens the notification settings when Android no longer shows its question.
+- The update notification opens **About** even when SleepManager is already open. Reopening SleepManager from recent apps no longer goes back there.
 - Activity tells an app update from a device restart, and no longer shows a Wake entry when the service starts without a sleep before it.
 - Copied logs list the firmware settings that can affect sleep or close background apps.
 

@@ -20,6 +20,14 @@ object UpdateFlowRules {
             else -> InstallerOutcome.NOT_INSTALLED
         }
 
+    /**
+     * Whether opening SleepManager should show the updates in About. Android gives the
+     * notification's request again when it restores the app or reopens it from recent apps:
+     * it was already answered then.
+     */
+    fun opensUpdates(requested: Boolean, restored: Boolean, fromRecentApps: Boolean): Boolean =
+        requested && !restored && !fromRecentApps
+
     /** Null when the server does not say how large the file is. */
     fun percent(received: Long, total: Long): Int? =
         if (total <= 0L) null else (received * 100 / total).toInt().coerceIn(0, 100)

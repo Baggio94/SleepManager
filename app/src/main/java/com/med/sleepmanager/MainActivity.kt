@@ -37,6 +37,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,6 +66,7 @@ import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.qs.SleepManagerTileService
 import com.med.sleepmanager.rules.NotificationAnswer
 import com.med.sleepmanager.rules.NotificationRequestRules
+import com.med.sleepmanager.rules.UpdateFlowRules
 import com.med.sleepmanager.service.SleepManagerService
 import com.med.sleepmanager.ui.components.AppMessages
 import com.med.sleepmanager.ui.components.LocalAppMessages
@@ -370,7 +372,8 @@ class MainActivity : ComponentActivity() {
         set(value) {
             uiViewModel.update { it.copy(installerReturnToken = value) }
         }
-    internal var openUpdatesOnLaunch = false
+    /** Goes up each time an update notification asks to see the updates. */
+    internal var openUpdatesRequest by mutableIntStateOf(0)
     private val controller = ControllerState()
     private val messages = AppMessages()
 
@@ -776,12 +779,25 @@ class MainActivity : ComponentActivity() {
             AppPreferences.automaticUpdateChecks(this)
     }
 
+    /** The update notification, while SleepManager is already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (opensUpdates(intent, restored = false)) openUpdatesRequest++
+    }
+
+    private fun opensUpdates(intent: Intent?, restored: Boolean): Boolean =
+        intent != null &&
+            UpdateFlowRules.opensUpdates(
+                requested = intent.getBooleanExtra(EXTRA_OPEN_UPDATES, false),
+                restored = restored,
+                fromRecentApps = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+            )
+
     @OptIn(ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyRecentsVisibility()
-        openUpdatesOnLaunch =
-            intent?.getBooleanExtra(EXTRA_OPEN_UPDATES, false) == true
+        if (opensUpdates(intent, restored = savedInstanceState != null)) openUpdatesRequest++
         UpdateCheckScheduler.sync(this)
         refreshBatterySaverState()
         refreshManagerEnabledState()
@@ -819,7 +835,7 @@ class MainActivity : ComponentActivity() {
                 SleepManagerScreen(
                     uiState = uiState,
                     context = this@MainActivity,
-                    openUpdatesOnLaunch = openUpdatesOnLaunch,
+                    openUpdatesRequest = openUpdatesRequest,
                     useSystemColors = useSystemColors,
                     onRefreshRequested = {
                         activityRefreshToken++

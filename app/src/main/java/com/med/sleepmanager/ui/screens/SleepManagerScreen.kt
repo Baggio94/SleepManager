@@ -146,7 +146,7 @@ private val isExpectedThorClamshell: Boolean by lazy {
 internal fun SleepManagerScreen(
     uiState: SleepManagerUiState,
     context: Context,
-    openUpdatesOnLaunch: Boolean,
+    openUpdatesRequest: Int,
     useSystemColors: Boolean,
     onRefreshRequested: () -> Unit,
     onServiceRefreshRequested: () -> Unit,
@@ -204,11 +204,12 @@ internal fun SleepManagerScreen(
     val controller = LocalController.current
     val messages = LocalAppMessages.current
     var currentSection by rememberSaveable {
-        mutableStateOf(if (openUpdatesOnLaunch) AppSection.ABOUT else AppSection.HOME)
+        mutableStateOf(if (openUpdatesRequest > 0) AppSection.ABOUT else AppSection.HOME)
     }
     var subPage by rememberSaveable { mutableStateOf<SubPage?>(null) }
     var openCategory by rememberSaveable { mutableStateOf<SleepCategory?>(null) }
-    var scrollToUpdates by remember { mutableStateOf(openUpdatesOnLaunch) }
+    var scrollToUpdates by remember { mutableStateOf(openUpdatesRequest > 0) }
+    var answeredUpdatesRequest by remember { mutableIntStateOf(openUpdatesRequest) }
     // Options that are only read here and by the service.
     var localRevision by remember { mutableIntStateOf(0) }
 
@@ -275,6 +276,14 @@ internal fun SleepManagerScreen(
     fun showSection(section: AppSection) {
         focusMemory.forgetAll()
         goTo(section)
+    }
+
+    LaunchedEffect(openUpdatesRequest) {
+        if (openUpdatesRequest != answeredUpdatesRequest) {
+            answeredUpdatesRequest = openUpdatesRequest
+            showSection(AppSection.ABOUT)
+            scrollToUpdates = true
+        }
     }
 
     /** From a link on a page: B leads back to that link. */
