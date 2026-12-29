@@ -6,6 +6,8 @@ In BasicSync, enable:
 
 **Allow remote control**
 
+Then enable **BasicSync** in SleepManager, under **Sleep → Sync apps**.
+
 - **BasicSync 3.18+** supports state-aware sleep/wake control.
 - **BasicSync 3.19+** also supports completion-aware advanced sync features.
 

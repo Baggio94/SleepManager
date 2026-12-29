@@ -2,7 +2,7 @@
 
 With **Key Mapper 4.7.0 or newer**, SleepManager can pause active key mappings during sleep and resume them on wake.
 
-- Install or update Key Mapper, then enable **Key Mapper** under **App Integrations** in SleepManager. The integration is **off by default**.
+- Install or update Key Mapper, then enable **Key Mapper** in SleepManager, under **Sleep → App integrations**. The integration is **off by default**.
 - SleepManager uses Key Mapper's mapping-state broadcasts to check whether mappings are **Running** or **Paused** before taking action.
 - If mappings were already paused manually, SleepManager leaves them paused, including after wake.
 - If the current mapping state has not yet been reported, SleepManager makes **no automatic pause request**. Open Key Mapper to let it announce its state before testing.

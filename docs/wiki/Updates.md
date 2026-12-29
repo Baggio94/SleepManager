@@ -2,7 +2,7 @@
 
 SleepManager includes a built-in updater for both the main app and the optional Helper.
 
-- **Automatic Checks** — when enabled, SleepManager checks for new stable releases when you open the app and periodically in the background.
+- **Automatic Checks** — when enabled in **About → Settings**, SleepManager checks for new stable releases when you open the app and periodically in the background.
 - **Manual Checks** — use **About → Check for updates** at any time.
 - **Main and Helper Updates** — SleepManager tracks the main app and Compatibility Helper independently. On devices with direct radio control, Helper installation and update prompts are not shown because the Helper is not needed.
 - **Update Notifications** — SleepManager can notify you when a new stable version is available.

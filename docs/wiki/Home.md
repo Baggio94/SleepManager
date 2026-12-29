@@ -15,6 +15,7 @@ SleepManager helps Android handhelds, phones and tablets use less battery while 
 
 - [System Controls](https://github.com/Baggio94/SleepManager/wiki/System-Controls)
 - [Sleep Behavior](https://github.com/Baggio94/SleepManager/wiki/Sleep-Behavior)
+- [Games & Apps](https://github.com/Baggio94/SleepManager/wiki/Games-and-Apps)
 - [Clamshell Options](https://github.com/Baggio94/SleepManager/wiki/Clamshell-Options)
 - [Advanced Sleep Conditions](https://github.com/Baggio94/SleepManager/wiki/Advanced-Sleep-Conditions)
 - [Battery Statistics](https://github.com/Baggio94/SleepManager/wiki/Battery-Statistics)
