@@ -18,7 +18,9 @@ class BehaviorHistoryChartTest {
         percent: Int? = 90,
         run: String = "run-1",
         power: Boolean = false,
-        lid: Boolean? = null
+        lid: Boolean? = null,
+        status: BatteryChargeStatus =
+            if (power) BatteryChargeStatus.CHARGING else BatteryChargeStatus.DISCHARGING
     ) = BehaviorObservation(
         sequence = sequence,
         runId = run,
@@ -30,7 +32,7 @@ class BehaviorHistoryChartTest {
         context = BehaviorContext(externalPowerConnected = power, lidClosed = lid),
         battery = BehaviorBattery(
             percent,
-            status = if (power) BatteryChargeStatus.CHARGING else BatteryChargeStatus.DISCHARGING
+            status = status
         )
     )
 
@@ -176,6 +178,46 @@ class BehaviorHistoryChartTest {
         assertEquals((240 + 5 + 120 + 60) * minute, result.standbyMs)
         // (2 + 1) % over (4 + 1) h.
         assertEquals(0.6, result.averageStandbyDrainPerHour!!, 1e-9)
+    }
+
+    @Test fun aCableThatDoesNotChargeIsNotShownAsCharging() {
+        val result = chart(listOf(
+            observation(1, 0, BehaviorState.AWAKE, BehaviorEvent.START, power = true, percent = 60),
+            // The cable stays, but the battery drains for half an hour.
+            observation(2, 60, power = true, percent = 80, status = BatteryChargeStatus.DISCHARGING),
+            observation(3, 90, BehaviorState.AWAKE, power = true, percent = 79),
+            observation(4, 120, power = true, percent = 85)
+        ))
+        val (charging, draining, chargingAgain) = result.activity.map { result.powerDuring(it.span) }
+
+        assertEquals(BehaviorHistoryChart.PowerSummary.CHARGING, charging)
+        assertEquals(BehaviorHistoryChart.PowerSummary.PLUGGED_IN_NOT_CHARGING, draining)
+        assertEquals(BehaviorHistoryChart.PowerSummary.CHARGING, chargingAgain)
+        assertEquals(
+            listOf(
+                HistorySpan(base, base + 60 * minute),
+                HistorySpan(base + 90 * minute, base + 120 * minute)
+            ),
+            result.charging
+        )
+        // On external power all the same: it does not count as standby on battery.
+        assertNull(result.averageStandbyDrainPerHour)
+    }
+
+    @Test fun theMomentBeforeChargingStartsIsStillCharging() {
+        val result = chart(listOf(
+            observation(
+                1, 0, BehaviorState.AWAKE, BehaviorEvent.START,
+                power = true, status = BatteryChargeStatus.DISCHARGING
+            ),
+            observation(2, 1, BehaviorState.AWAKE, BehaviorEvent.BATTERY, power = true),
+            observation(3, 60, power = true)
+        ))
+        assertEquals(
+            BehaviorHistoryChart.PowerSummary.CHARGING,
+            result.powerDuring(result.activity.first().span)
+        )
+        assertEquals(result.externalPower, result.charging)
     }
 
     @Test fun noOnBatteryStandbyMeansNoAverage() {

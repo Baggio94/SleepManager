@@ -69,4 +69,5 @@ private val LiveState.label: Int
             LiveState.OFF -> R.string.live_off
             LiveState.ON_BATTERY -> R.string.live_on_battery
             LiveState.CHARGING -> R.string.live_charging
+            LiveState.NOT_CHARGING -> R.string.live_not_charging
         }

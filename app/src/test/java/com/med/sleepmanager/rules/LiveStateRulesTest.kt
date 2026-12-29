@@ -32,8 +32,9 @@ class LiveStateRulesTest {
     fun radiosAndPower() {
         assertEquals(LiveState.ON, LiveStateRules.onOff(true))
         assertEquals(LiveState.OFF, LiveStateRules.onOff(false))
-        assertEquals(LiveState.CHARGING, LiveStateRules.power(charging = true))
-        assertEquals(LiveState.ON_BATTERY, LiveStateRules.power(charging = false))
+        assertEquals(LiveState.CHARGING, LiveStateRules.power(PowerState.CHARGING))
+        assertEquals(LiveState.ON_BATTERY, LiveStateRules.power(PowerState.ON_BATTERY))
+        assertEquals(LiveState.NOT_CHARGING, LiveStateRules.power(PowerState.PLUGGED_IN_NOT_CHARGING))
     }
 
     private fun basicSync(runState: BasicSyncController.RunState, syncing: Int) =

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.BatterySleepStore
 import com.med.sleepmanager.rules.BatteryPercentRules
+import com.med.sleepmanager.rules.PowerState
 import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.components.OnProblemColor
 import com.med.sleepmanager.ui.components.ProblemColor
@@ -84,7 +85,11 @@ private fun BatteryTile(
     val (container, content) = heroColors(sleptBadly = false)
     val power =
         stringResource(
-            if (dashboard.currentCharging) R.string.stats_charging else R.string.stats_on_battery
+            when (dashboard.currentPower) {
+                PowerState.ON_BATTERY -> R.string.stats_on_battery
+                PowerState.CHARGING -> R.string.stats_charging
+                PowerState.PLUGGED_IN_NOT_CHARGING -> R.string.stats_not_charging
+            }
         )
     val charge = stats.currentChargeMah
     val capacity = stats.estimatedCapacityMah

@@ -215,13 +215,9 @@ internal class BehaviorHistoryRecorder(
             capacityUah = selection.selectedFullUah,
             source = selection.currentSource.name,
             normalizationFullUah = snapshot.fullChargeUah,
-            status = when (intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
-                BatteryManager.BATTERY_STATUS_CHARGING -> BatteryChargeStatus.CHARGING
-                BatteryManager.BATTERY_STATUS_DISCHARGING -> BatteryChargeStatus.DISCHARGING
-                BatteryManager.BATTERY_STATUS_FULL -> BatteryChargeStatus.FULL
-                BatteryManager.BATTERY_STATUS_NOT_CHARGING -> BatteryChargeStatus.NOT_CHARGING
-                else -> BatteryChargeStatus.UNKNOWN
-            }
+            status = BatterySleepStore.chargeStatus(
+                intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            )
         )
     }
 

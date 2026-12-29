@@ -1,5 +1,7 @@
 package com.med.sleepmanager.history
 
+import com.med.sleepmanager.rules.PowerStateRules
+
 /** Time window shown by the Stats history card. */
 enum class HistoryRange(val durationMs: Long) {
     DAY(24L * 60 * 60 * 1000),
@@ -31,6 +33,8 @@ data class BehaviorHistoryChart(
     /** Battery line, broken wherever recording was interrupted. */
     val batteryLines: List<List<HistoryBatteryPoint>>,
     val externalPower: List<HistorySpan>,
+    /** The part of [externalPower] during which the battery was really charging. */
+    val charging: List<HistorySpan>,
     val lidClosed: List<HistorySpan>,
     val externalDisplay: List<HistorySpan>,
     val hasLidData: Boolean,
@@ -54,8 +58,9 @@ data class BehaviorHistoryChart(
         }
 
     fun powerDuring(span: HistorySpan): PowerSummary {
-        return when (coverage(externalPower, span)) {
-            Coverage.NONE -> PowerSummary.ON_BATTERY
+        if (coverage(externalPower, span) == Coverage.NONE) return PowerSummary.ON_BATTERY
+        return when (coverage(charging, span)) {
+            Coverage.NONE -> PowerSummary.PLUGGED_IN_NOT_CHARGING
             Coverage.WHOLE -> PowerSummary.CHARGING
             Coverage.PART -> PowerSummary.PARTLY_CHARGING
         }
@@ -76,12 +81,18 @@ data class BehaviorHistoryChart(
 
     enum class Coverage { NONE, PART, WHOLE }
 
-    enum class PowerSummary { ON_BATTERY, CHARGING, PARTLY_CHARGING }
+    enum class PowerSummary { ON_BATTERY, CHARGING, PARTLY_CHARGING, PLUGGED_IN_NOT_CHARGING }
 }
 
 object BehaviorHistoryChartBuilder {
     /** Recording points closer than this are treated as one continuous line. */
     private const val CONTINUITY_MS = 2_000L
+
+    /**
+     * Android reports "not charging" for a moment each time a cable is connected, and now
+     * and then around a full battery. Only a longer time means that it does not charge.
+     */
+    private const val NOT_CHARGING_NOTICED_MS = 60_000L
 
     fun build(
         sessions: List<BehaviorSession>,
@@ -99,18 +110,24 @@ object BehaviorHistoryChartBuilder {
         }
 
         val power = mutableListOf<HistorySpan>()
+        val notCharging = mutableListOf<HistorySpan>()
         val lid = mutableListOf<HistorySpan>()
         val display = mutableListOf<HistorySpan>()
         var hasLid = false
         var hasDisplay = false
         visible.forEach { session ->
             val observations = session.observations.sortedBy { it.sequence }
+            var status: BatteryChargeStatus? = null
             observations.forEachIndexed { index, observation ->
+                status = observation.battery?.status ?: status
                 val end = observations.getOrNull(index + 1)?.wallTimeMs ?: session.endedAt
                 val span = clip(HistorySpan(observation.wallTimeMs, end), window)
                     ?: return@forEachIndexed
                 val context = observation.context
-                if (context.externalPowerConnected == true) power += span
+                if (context.externalPowerConnected == true) {
+                    power += span
+                    if (PowerStateRules.isNotCharging(status)) notCharging += span
+                }
                 if (context.lidClosed != null) hasLid = true
                 if (context.lidClosed == true) lid += span
                 if (context.externalDisplayConnected != null) hasDisplay = true
@@ -126,6 +143,10 @@ object BehaviorHistoryChartBuilder {
             gaps = gaps(visible, window),
             batteryLines = batteryLines(visible),
             externalPower = mergedPower,
+            charging = subtract(
+                mergedPower,
+                merge(notCharging).filter { it.durationMs > NOT_CHARGING_NOTICED_MS }
+            ),
             lidClosed = merge(lid),
             externalDisplay = merge(display),
             hasLidData = hasLid,
@@ -264,6 +285,19 @@ object BehaviorHistoryChartBuilder {
         val end = minOf(span.endMs, window.endMs)
         return if (end > start) HistorySpan(start, end) else null
     }
+
+    /** What is left of [spans] without [removed]; both are merged, so in order and apart. */
+    private fun subtract(spans: List<HistorySpan>, removed: List<HistorySpan>): List<HistorySpan> =
+        spans.flatMap { span ->
+            val left = mutableListOf<HistorySpan>()
+            var from = span.startMs
+            removed.filter { overlapMs(it, span) > 0 }.forEach { hole ->
+                if (hole.startMs > from) left += HistorySpan(from, hole.startMs)
+                from = maxOf(from, hole.endMs)
+            }
+            if (from < span.endMs) left += HistorySpan(from, span.endMs)
+            left
+        }
 
     private fun merge(spans: List<HistorySpan>): List<HistorySpan> {
         val merged = mutableListOf<HistorySpan>()

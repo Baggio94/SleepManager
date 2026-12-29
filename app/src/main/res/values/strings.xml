@@ -107,6 +107,7 @@
     <string name="stats_under_one_minute">&lt;1m</string>
     <string name="stats_last_sleep">Last sleep</string>
     <string name="stats_charging">Charging</string>
+    <string name="stats_not_charging">Plugged in, not charging</string>
     <string name="stats_7_day_average">7-day average</string>
     <string name="stats_charging_during_sleep">Charging during sleep</string>
     <string name="stats_percent_value">%1$s%%</string>
@@ -167,6 +168,7 @@
     <string name="history_detail_now">now</string>
     <string name="history_power_on_battery">on battery</string>
     <string name="history_power_charging">charging</string>
+    <string name="history_power_not_charging">plugged in, not charging</string>
     <string name="history_power_partly_charging">charging for part of it</string>
     <string name="history_empty">History appears here once SleepManager has been on for a while.</string>
     <string name="history_chart_content_description">Battery and activity over the last %1$s: %2$s.</string>
@@ -404,6 +406,7 @@
     <string name="live_off">Off now</string>
     <string name="live_on_battery">On battery</string>
     <string name="live_charging">Charging now</string>
+    <string name="live_not_charging">Not charging</string>
     <string name="live_battery_level">%1$d%% now</string>
 
     <!-- Short messages inside the app -->

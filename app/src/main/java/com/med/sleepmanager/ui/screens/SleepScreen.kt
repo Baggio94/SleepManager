@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.rules.LiveStateRules
+import com.med.sleepmanager.rules.PowerState
 import com.med.sleepmanager.rules.RadioTextRules
 import com.med.sleepmanager.rules.ScheduleRules
 import com.med.sleepmanager.rules.SleepEffect
@@ -503,7 +504,7 @@ internal fun ConditionOptions(
     scheduleStartMinutes: Int,
     scheduleEndMinutes: Int,
     batteryPercent: Int?,
-    charging: Boolean,
+    power: PowerState,
     batterySaverOn: Boolean,
     onDelayChange: (Long) -> Unit,
     onBatteryConditionEnabledChange: (Boolean) -> Unit,
@@ -572,7 +573,7 @@ internal fun ConditionOptions(
             ),
             checked = notChargingOnly,
             onCheckedChange = onNotChargingOnlyChange,
-            status = LiveStateRules.power(charging).status()
+            status = LiveStateRules.power(power).status()
         )
         ToggleCard(
             title = stringResource(R.string.condition_hours),

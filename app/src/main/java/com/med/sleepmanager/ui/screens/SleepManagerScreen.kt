@@ -899,7 +899,7 @@ internal fun SleepManagerScreen(
                                             scheduleStartMinutes = liveState.scheduleStartMinutes,
                                             scheduleEndMinutes = liveState.scheduleEndMinutes,
                                             batteryPercent = batteryDashboard.currentPercent,
-                                            charging = batteryDashboard.currentCharging,
+                                            power = batteryDashboard.currentPower,
                                             batterySaverOn = liveState.currentBatterySaverState,
                                             onDelayChange = { delay ->
                                                 if (delay < SleepDelays.FIRST_ALARM_DELAY_MS) {

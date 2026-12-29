@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.rules.FirmwareScriptPage
+import com.med.sleepmanager.rules.PowerState
 import com.med.sleepmanager.ui.screens.BatterySaverSetupPage
 import com.med.sleepmanager.ui.screens.ConditionOptions
 import com.med.sleepmanager.ui.screens.SaveSyncTiming
@@ -67,7 +68,7 @@ class AdvancedSettingsComponentsTest {
                         scheduleStartMinutes = start,
                         scheduleEndMinutes = end,
                         batteryPercent = 69,
-                        charging = false,
+                        power = PowerState.ON_BATTERY,
                         batterySaverOn = false,
                         onDelayChange = { delay = it },
                         onBatteryConditionEnabledChange = { batteryCondition = it },

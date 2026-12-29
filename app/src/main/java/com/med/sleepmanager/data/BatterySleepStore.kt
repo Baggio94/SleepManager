@@ -6,9 +6,12 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.SystemClock
 import com.med.sleepmanager.device.SysfsAccessCache
+import com.med.sleepmanager.history.BatteryChargeStatus
 import com.med.sleepmanager.rules.BatteryCapacityPolicy
 import com.med.sleepmanager.rules.BatteryCapacitySelection
 import com.med.sleepmanager.rules.LastSleepRules
+import com.med.sleepmanager.rules.PowerState
+import com.med.sleepmanager.rules.PowerStateRules
 import com.med.sleepmanager.rules.SleepChargingRules
 import kotlin.math.max
 import org.json.JSONArray
@@ -47,6 +50,7 @@ object BatterySleepStore {
         val percent: Int?,
         val charging: Boolean,
         val externalPowerConnected: Boolean,
+        val power: PowerState,
         val chargeCounterUah: Int?,
         val fullChargeUah: Long?,
         val designChargeUah: Long?
@@ -140,7 +144,7 @@ object BatterySleepStore {
 
     data class Dashboard(
         val currentPercent: Int?,
-        val currentCharging: Boolean,
+        val currentPower: PowerState,
         val lastSession: SleepSession?,
         val averageDrainPerHour: Double?,
         val averageSessionCount: Int,
@@ -225,6 +229,7 @@ object BatterySleepStore {
             percent = percent,
             charging = charging,
             externalPowerConnected = plugged != 0,
+            power = PowerStateRules.state(plugged != 0, chargeStatus(status)),
             chargeCounterUah = chargeCounter,
             fullChargeUah = SysfsAccessCache.readPositiveLong(
                 "/sys/class/power_supply/battery/charge_full"
@@ -234,6 +239,16 @@ object BatterySleepStore {
             )
         )
     }
+
+    /** [status] is Android's BatteryManager.EXTRA_STATUS. */
+    internal fun chargeStatus(status: Int): BatteryChargeStatus =
+        when (status) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> BatteryChargeStatus.CHARGING
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> BatteryChargeStatus.DISCHARGING
+            BatteryManager.BATTERY_STATUS_FULL -> BatteryChargeStatus.FULL
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> BatteryChargeStatus.NOT_CHARGING
+            else -> BatteryChargeStatus.UNKNOWN
+        }
 
     fun beginSession(context: Context) {
         val p = prefs(context)
@@ -443,7 +458,7 @@ object BatterySleepStore {
 
         return Dashboard(
             currentPercent = current.percent,
-            currentCharging = current.charging,
+            currentPower = current.power,
             lastSession = sessions.maxByOrNull { it.endedAt },
             averageDrainPerHour = average,
             averageSessionCount = measured.size,

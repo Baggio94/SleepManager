@@ -522,7 +522,7 @@ private fun HistoryChart(
                 )
             }
         }
-        val chargingRanges = chart.externalPower.map { x(it.startMs) to x(it.endMs) }.sortedBy { it.first }
+        val chargingRanges = chart.charging.map { x(it.startMs) to x(it.endMs) }.sortedBy { it.first }
         var from = plotLeft - 2.dp.toPx()
         chargingRanges.forEach { (start, end) ->
             if (start > from) clipRect(left = from, right = start) { drawCurve(primary) }
@@ -683,7 +683,7 @@ private fun HistoryLegend(chart: BehaviorHistoryChart) {
         if (BehaviorState.STANDBY in states) {
             LegendItem(asleepColor(), stringResource(R.string.history_state_asleep))
         }
-        if (chart.externalPower.isNotEmpty()) {
+        if (chart.charging.isNotEmpty()) {
             LegendItem(chargingColor(), stringResource(R.string.stats_charging))
         }
         if (chart.protectedWakes.isNotEmpty()) {
@@ -761,6 +761,7 @@ private fun HistorySelectionDetails(
             BehaviorHistoryChart.PowerSummary.ON_BATTERY -> R.string.history_power_on_battery
             BehaviorHistoryChart.PowerSummary.CHARGING -> R.string.history_power_charging
             BehaviorHistoryChart.PowerSummary.PARTLY_CHARGING -> R.string.history_power_partly_charging
+            BehaviorHistoryChart.PowerSummary.PLUGGED_IN_NOT_CHARGING -> R.string.history_power_not_charging
         }
     )
     val lid = when (chart.lidClosedDuring(whole)) {

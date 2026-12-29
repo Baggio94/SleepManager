@@ -17,7 +17,8 @@ internal enum class LiveState(val active: Boolean) {
     ON(true),
     OFF(false),
     ON_BATTERY(true),
-    CHARGING(false)
+    CHARGING(false),
+    NOT_CHARGING(true)
 }
 
 /** Null means "not known": the screen then shows nothing rather than a guess. */
@@ -58,6 +59,11 @@ internal object LiveStateRules {
 
     fun onOff(on: Boolean?): LiveState? = on?.let { if (it) LiveState.ON else LiveState.OFF }
 
-    fun power(charging: Boolean): LiveState =
-        if (charging) LiveState.CHARGING else LiveState.ON_BATTERY
+    /** "Only when unplugged" follows the battery, so a cable that does not charge is no obstacle. */
+    fun power(power: PowerState): LiveState =
+        when (power) {
+            PowerState.ON_BATTERY -> LiveState.ON_BATTERY
+            PowerState.CHARGING -> LiveState.CHARGING
+            PowerState.PLUGGED_IN_NOT_CHARGING -> LiveState.NOT_CHARGING
+        }
 }
