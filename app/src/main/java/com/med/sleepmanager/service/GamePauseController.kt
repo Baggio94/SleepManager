@@ -18,6 +18,7 @@ import com.med.sleepmanager.device.GameAudio
 import com.med.sleepmanager.device.GameResumeResult
 import com.med.sleepmanager.device.PausedGame
 import com.med.sleepmanager.integration.ManagedApps
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.rules.AppExitRules
 import com.med.sleepmanager.rules.GamePauseRules
 import com.med.sleepmanager.rules.OpenAppTraits
@@ -253,7 +254,8 @@ internal class GamePauseController(private val context: Context) {
         }
         if (!GamePauseRules.canPause(traits, neverPause)) {
             Log.i(TAG, "Open app is not pausable: $traits")
-            record("Sleep → $name left running")
+            // slot. pauses its own sound, and sleep already waits for it.
+            if (packageName !in SlotController.ALL_PACKAGES) record("Sleep → $name left running")
             return
         }
         if (DeviceControlStore.pausedGames(context).any { it.packageName == packageName }) return

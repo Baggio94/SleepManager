@@ -17,7 +17,6 @@
 
 **App Integrations**
 
-- [slot.](https://github.com/Baggio94/SleepManager/wiki/slot)
 - [Syncthing-Fork](https://github.com/Baggio94/SleepManager/wiki/Syncthing-Fork)
 - [BasicSync](https://github.com/Baggio94/SleepManager/wiki/BasicSync)
 - [RAOfflineProxy](https://github.com/Baggio94/SleepManager/wiki/RAOfflineProxy)

@@ -16,7 +16,7 @@ class SlotAnswer(val status: SlotStatus, val processes: List<IBinder>)
 
 /**
  * Asks slot. whether it still needs the network. Read-only: nothing here
- * controls slot. See docs/slot-wait-api.md.
+ * controls slot.
  */
 object SlotController {
     private const val TAG = "SlotController"

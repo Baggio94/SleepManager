@@ -480,10 +480,9 @@ object DiagnosticsBuilder {
             appendLine("- Key Mapper: ${AppPreferences.manageKeyMapper(context)}")
             appendLine("- BasicSync: ${AppPreferences.manageBasicSync(context)}")
             appendLine("- RAOfflineProxy: ${AppPreferences.manageRaOfflineProxy(context)}")
-            appendLine(
-                "- Wait for slot.: ${AppPreferences.waitForSlot(context)}, " +
-                    "available: ${SlotController.available(context)}"
-            )
+            if (SlotController.available(context)) {
+                appendLine("- Wait for slot.: ${AppPreferences.waitForSlot(context)}")
+            }
             appendLine("- Closed-lid protection: ${AppPreferences.manageClosedLidProtection(context)}")
             appendLine("- Sleep when external display disconnects: ${AppPreferences.dockDisconnectSleeps(context)}")
             appendLine("- Power button sleeps with lid closed: ${AppPreferences.closedLidPowerSleeps(context)}")
