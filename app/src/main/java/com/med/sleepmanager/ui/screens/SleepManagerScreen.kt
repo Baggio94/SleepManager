@@ -163,6 +163,7 @@ internal fun SleepManagerScreen(
     onManageKeyMapperChange: (Boolean) -> Unit,
     onManageBasicSyncChange: (Boolean) -> Unit,
     onManageRaOfflineProxyChange: (Boolean) -> Unit,
+    onWaitForSlotChange: (Boolean) -> Unit,
     onPeriodicSyncWhileSleepingChange: (Boolean) -> Unit,
     onSyncThenStopOnSleepWakeChange: (Boolean) -> Unit,
     onSleepGraceChange: (Long) -> Unit,
@@ -808,6 +809,7 @@ internal fun SleepManagerScreen(
                                                 manageKeyMapper = liveState.manageKeyMapperEnabled,
                                                 manageBasicSync = liveState.manageBasicSyncEnabled,
                                                 manageRaOfflineProxy = liveState.manageRaOfflineProxyEnabled,
+                                                waitForSlot = liveState.waitForSlotEnabled,
                                                 syncthingState = liveState.currentSyncthingState,
                                                 tailscaleConnected = liveState.currentTailscaleConnected,
                                                 basicSyncState = liveState.currentBasicSyncState,
@@ -824,6 +826,7 @@ internal fun SleepManagerScreen(
                                                 onManageKeyMapperChange = onManageKeyMapperChange,
                                                 onManageBasicSyncChange = onManageBasicSyncChange,
                                                 onManageRaOfflineProxyChange = onManageRaOfflineProxyChange,
+                                                onWaitForSlotChange = onWaitForSlotChange,
                                                 onOpenRaOfflineProxySettingsRequested =
                                                     onOpenRaOfflineProxySettingsRequested,
                                                 onRequestRaOfflineProxyControlPermissionRequested =

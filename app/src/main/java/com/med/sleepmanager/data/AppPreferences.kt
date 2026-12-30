@@ -24,6 +24,7 @@ object AppPreferences {
     private const val KEY_BASICSYNC = "basicsync"
     private const val KEY_RA_OFFLINE_PROXY = "raofflineproxy"
     private const val KEY_PERIODIC_SYNC_WHILE_SLEEPING = "periodic_sync_while_sleeping"
+    private const val KEY_WAIT_FOR_SLOT = "wait_for_slot"
     private const val KEY_SYNC_THEN_STOP_ON_SLEEP_WAKE = "sync_then_stop_on_sleep_wake"
     // Keep the original persisted key names so existing 0.6.x installs retain
     // their clamshell settings after the code-level generic naming cleanup.
@@ -166,6 +167,13 @@ object AppPreferences {
 
     fun setManageRaOfflineProxy(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_RA_OFFLINE_PROXY, value).apply()
+
+    /** On from the start: it only matters once slot. can say that it is busy. */
+    fun waitForSlot(context: Context) =
+        prefs(context).getBoolean(KEY_WAIT_FOR_SLOT, true)
+
+    fun setWaitForSlot(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_WAIT_FOR_SLOT, value).apply()
 
     fun periodicSyncWhileSleeping(context: Context) =
         prefs(context).getBoolean(KEY_PERIODIC_SYNC_WHILE_SLEEPING, false)

@@ -143,7 +143,7 @@ internal class GamePauseController(private val context: Context) {
             return
         }
         val managed = managedApps()
-        val chosen = AppPreferences.closeAppsDuringSleep(context) - managed
+        val chosen = ManagedApps.closable(AppPreferences.closeAppsDuringSleep(context), managed)
         closeApps(chosen)
         val open = audio.focusedPackages() - chosen
         Log.i(TAG, "Open apps at sleep: $open")

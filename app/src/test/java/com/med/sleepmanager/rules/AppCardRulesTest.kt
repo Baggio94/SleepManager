@@ -169,4 +169,10 @@ class AppCardRulesTest {
             AppCardRules.given(AppCardRules.tailscale(false), LiveState.NOT_CONNECTED).text
         )
     }
+
+    @Test
+    fun slotCanOnlyBeWaitedForOrNot() {
+        assertEquals(AppCard(AppCardText.WAITED_FOR), AppCardRules.slot(true))
+        assertEquals(AppCard(AppCardText.NOT_WAITED_FOR), AppCardRules.slot(false))
+    }
 }

@@ -5,6 +5,7 @@
     <string name="nav_stats">Stats</string>
     <string name="nav_about">About</string>
 
+    <string name="integration_slot" translatable="false">slot.</string>
     <string name="integration_tailscale">Tailscale</string>
     <string name="integration_jamesdsp">JamesDSP</string>
     <string name="integration_keymapper">Key Mapper</string>
@@ -239,6 +240,8 @@
     <string name="category_integrations">App integrations</string>
     <string name="category_integrations_none">VPN, sound, controller apps</string>
     <string name="app_card_left_alone">Left as it is</string>
+    <string name="app_card_waited_for">Wi‑Fi stays on until its transfers finish</string>
+    <string name="app_card_not_waited_for">Wi‑Fi turns off even if it is busy</string>
     <string name="app_card_disconnected">Disconnected while asleep</string>
     <string name="app_card_turned_off">Off while asleep, restored on wake</string>
     <string name="app_card_paused">Mappings paused while asleep</string>

@@ -40,6 +40,7 @@ import com.med.sleepmanager.integration.JamesDspController
 import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperMappingsState
 import com.med.sleepmanager.integration.RaOfflineProxyController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
@@ -95,6 +96,7 @@ internal fun IntegrationsCard(
     manageKeyMapper: Boolean,
     manageBasicSync: Boolean,
     manageRaOfflineProxy: Boolean,
+    waitForSlot: Boolean,
     syncthingState: SyncthingController.RuntimeState?,
     tailscaleConnected: Boolean?,
     basicSyncState: BasicSyncController.RemoteState?,
@@ -109,6 +111,7 @@ internal fun IntegrationsCard(
     onManageKeyMapperChange: (Boolean) -> Unit,
     onManageBasicSyncChange: (Boolean) -> Unit,
     onManageRaOfflineProxyChange: (Boolean) -> Unit,
+    onWaitForSlotChange: (Boolean) -> Unit,
     onOpenRaOfflineProxySettingsRequested: () -> Unit,
     onRequestRaOfflineProxyControlPermissionRequested: () -> Unit,
     onRestoreSyncthingRequested: () -> Unit,
@@ -159,6 +162,17 @@ internal fun IntegrationsCard(
                 if (managerEnabled) onServiceRefreshRequested()
             },
             onOpen = { BasicSyncController.open(context) }
+        ),
+        AppRow(
+            kind = IntegrationKind.OTHER,
+            installed = env.slotAvailable,
+            icon = R.drawable.ic_gamepad,
+            title = R.string.integration_slot,
+            managed = waitForSlot,
+            card = AppCardRules.slot(waitForSlot),
+            state = null,
+            onManagedChange = onWaitForSlotChange,
+            onOpen = { SlotController.open(context) }
         ),
         AppRow(
             kind = IntegrationKind.OTHER,
@@ -245,7 +259,10 @@ internal fun IntegrationsCard(
         modifier = Modifier.fillMaxWidth().testTag("app_integrations_card"),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (installed.isEmpty()) NoAppCard(apps)
+        if (installed.isEmpty()) {
+            // slot. is named only once a version that can be waited for is installed.
+            NoAppCard(apps.filter { it.title != R.string.integration_slot })
+        }
         installed.forEachIndexed { index, app ->
             // Going up from a button leads to the card above, like going down does.
             val above = index - 1
@@ -481,6 +498,8 @@ private val AppCardText.label: Int
         when (this) {
             AppCardText.LEFT_ALONE -> R.string.app_card_left_alone
             AppCardText.CHECKING -> R.string.checking
+            AppCardText.WAITED_FOR -> R.string.app_card_waited_for
+            AppCardText.NOT_WAITED_FOR -> R.string.app_card_not_waited_for
             AppCardText.DISCONNECTED -> R.string.app_card_disconnected
             AppCardText.TURNED_OFF -> R.string.app_card_turned_off
             AppCardText.PAUSED -> R.string.app_card_paused

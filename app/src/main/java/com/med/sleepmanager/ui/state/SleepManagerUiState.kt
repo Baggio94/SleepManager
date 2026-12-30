@@ -27,6 +27,7 @@ internal data class SleepManagerUiState(
     val manageKeyMapperEnabled: Boolean = false,
     val manageBasicSyncEnabled: Boolean = false,
     val manageRaOfflineProxyEnabled: Boolean = false,
+    val waitForSlotEnabled: Boolean = true,
     val closedLidProtectionEnabled: Boolean = false,
     val dockDisconnectSleeps: Boolean = false,
     val closedLidPowerSleeps: Boolean = false,

@@ -182,6 +182,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    internal var waitForSlotEnabledState: Boolean
+        get() = uiState.waitForSlotEnabled
+        set(value) {
+            uiViewModel.update { it.copy(waitForSlotEnabled = value) }
+        }
+
     internal var closedLidProtectionEnabledState: Boolean
         get() = uiState.closedLidProtectionEnabled
         set(value) {
@@ -738,6 +744,7 @@ class MainActivity : ComponentActivity() {
         manageBasicSyncEnabledState = AppPreferences.manageBasicSync(this)
         manageRaOfflineProxyEnabledState =
             AppPreferences.manageRaOfflineProxy(this)
+        waitForSlotEnabledState = AppPreferences.waitForSlot(this)
     }
 
     private fun refreshManagedClamshellSettingsState() {
@@ -915,6 +922,10 @@ class MainActivity : ComponentActivity() {
                         if (managerEnabledState) {
                             refreshRunningService()
                         }
+                    },
+                    onWaitForSlotChange = { enabled ->
+                        AppPreferences.setWaitForSlot(this@MainActivity, enabled)
+                        waitForSlotEnabledState = enabled
                     },
                     onPeriodicSyncWhileSleepingChange = { enabled ->
                         AppPreferences.setPeriodicSyncWhileSleeping(

@@ -46,6 +46,7 @@ import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperStateReceiver
 import com.med.sleepmanager.integration.RaOfflineProxyController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
@@ -72,6 +73,7 @@ import com.med.sleepmanager.rules.HelperResultCorrelation
 import com.med.sleepmanager.rules.HelperResultPolicy
 import com.med.sleepmanager.rules.SleepConditionEvaluator
 import com.med.sleepmanager.rules.SleepWakePolicy
+import com.med.sleepmanager.rules.SlotWaitRules
 import com.med.sleepmanager.rules.WirelessSetupRules
 import com.med.sleepmanager.sync.ManagedSyncProviders
 import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
@@ -416,6 +418,21 @@ class SleepManagerService : Service() {
             ).also {
                 raOfflineProxyCoordinator = it
             }
+
+    private val slotWait by lazy {
+        SlotWaitController(
+            context = this,
+            handler = handler,
+            canContinue = {
+                isEffectivelySleepingNow() &&
+                    AppPreferences.isEnabled(this) &&
+                    sleepCycleRuntimeState.actionsApplied
+            },
+            pluggedIn = { DeviceControlController.externalPowerConnected(this) },
+            keepAwake = ::acquireSleepTransitionWakeLock,
+            letSleep = ::releaseSleepTransitionWakeLock
+        )
+    }
 
     private fun syncRunner(): SyncMaintenanceRunner =
         syncMaintenanceRunner
@@ -1312,6 +1329,7 @@ class SleepManagerService : Service() {
         SyncMaintenanceScheduler.cancel(this)
         cancelSyncMaintenance(restoreSleepWifi = false)
         cancelSleepDelay()
+        slotWait.cancel()
         clearPendingSleepStopWait()
         sleepCycleRuntimeState.clearSkippedByConditions()
         releaseSleepTransitionWakeLock()
@@ -1656,8 +1674,38 @@ class SleepManagerService : Service() {
 
         handler.removeCallbacks(sleepRadioRunnable)
         cancelActiveBasicSyncWait()
+        slotWait.cancel()
         releaseSleepTransitionWakeLock()
 
+        if (!sleepConditionsMet()) return
+        gamePause.pauseForSleep()
+
+        if (shouldWaitForSlot()) {
+            slotWait.start {
+                // Minutes may have passed: the charger or the time can matter now.
+                if (sleepConditionsMet()) {
+                    startSleepSync()
+                } else {
+                    releaseSleepTransitionWakeLock()
+                }
+            }
+            return
+        }
+        startSleepSync()
+    }
+
+    private fun shouldWaitForSlot(): Boolean =
+        SlotWaitRules.shouldWait(
+            enabled = AppPreferences.waitForSlot(this),
+            available = SlotController.available(this),
+            turnsWifiOff =
+                AppPreferences.manageWifi(this) && RadioController.canManageWifi(this),
+            disconnectsVpn =
+                AppPreferences.manageTailscale(this) && TailscaleConnector.isInstalled(this),
+            turnsBatterySaverOn = AppPreferences.manageBatterySaver(this)
+        )
+
+    private fun sleepConditionsMet(): Boolean {
         val conditions = SleepConditionEvaluator.evaluate(this)
         if (!conditions.met) {
             SyncMaintenanceScheduler.cancel(this)
@@ -1669,12 +1717,14 @@ class SleepManagerService : Service() {
                 this,
                 "Sleep skipped → $reason"
             )
-            return
+            return false
         }
 
         sleepCycleRuntimeState.clearSkippedByConditions()
-        gamePause.pauseForSleep()
+        return true
+    }
 
+    private fun startSleepSync() {
         val transitionSyncRequested = syncThenStopAvailable()
         if (
             !transitionSyncRequested &&
@@ -3034,6 +3084,7 @@ class SleepManagerService : Service() {
         sleepCycleRuntimeState.clearFalseWakeResleepPending()
         cancelNetworkReadyWait()
         cancelActiveBasicSyncWait()
+        slotWait.cancel()
         raOfflineProxyCoordinator?.cancelSleepGate(
             clearPersistedState = true
         )
@@ -4192,6 +4243,7 @@ class SleepManagerService : Service() {
             preservePersistedState = true
         )
         raOfflineProxyCoordinator = null
+        slotWait.shutdown()
         BasicSyncController.stopStateObserver()
         stopLidMonitor()
 

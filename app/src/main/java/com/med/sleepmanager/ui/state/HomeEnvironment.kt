@@ -17,6 +17,7 @@ import com.med.sleepmanager.integration.JamesDspController
 import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperMappingsState
 import com.med.sleepmanager.integration.RaOfflineProxyController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.protection.ClosedLidAdmin
@@ -64,6 +65,8 @@ internal data class HomeEnvironment(
     val raOfflineProxyControlPermission: Boolean,
     val raOfflineProxyRuntimePermissionSupported: Boolean,
     val raOfflineProxyBatteryUnrestricted: Boolean,
+    /** slot. is installed and can say whether it is busy. */
+    val slotAvailable: Boolean = false,
     val closedLidProtectionSupported: Boolean,
     val closedLidPowerSupported: Boolean,
     val closedLidAdminActive: Boolean,
@@ -159,6 +162,7 @@ internal data class HomeEnvironment(
                         RaOfflineProxyController.canRequestControlPermission(context),
                 raOfflineProxyBatteryUnrestricted =
                     raInstalled && RaOfflineProxyController.isBatteryUnrestricted(context),
+                slotAvailable = SlotController.available(context),
                 closedLidProtectionSupported = LidMonitor.isSupported(),
                 closedLidPowerSupported = PmicPowerButtonMonitor.isSupported(),
                 closedLidAdminActive = isClosedLidAdminActive(context),

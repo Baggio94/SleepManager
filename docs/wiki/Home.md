@@ -25,6 +25,7 @@ SleepManager helps Android handhelds, phones and tablets use less battery while 
 - [Syncthing-Fork](https://github.com/Baggio94/SleepManager/wiki/Syncthing-Fork)
 - [BasicSync](https://github.com/Baggio94/SleepManager/wiki/BasicSync)
 - [RAOfflineProxy](https://github.com/Baggio94/SleepManager/wiki/RAOfflineProxy)
+- [slot.](https://github.com/Baggio94/SleepManager/wiki/slot)
 - [Tailscale](https://github.com/Baggio94/SleepManager/wiki/Tailscale)
 - [JamesDSP](https://github.com/Baggio94/SleepManager/wiki/JamesDSP)
 - [Key Mapper](https://github.com/Baggio94/SleepManager/wiki/Key-Mapper)

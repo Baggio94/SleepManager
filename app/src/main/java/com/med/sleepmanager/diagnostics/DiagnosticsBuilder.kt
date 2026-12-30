@@ -21,6 +21,7 @@ import com.med.sleepmanager.device.RadioController
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.JamesDspController
 import com.med.sleepmanager.integration.KeyMapperController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
@@ -479,6 +480,10 @@ object DiagnosticsBuilder {
             appendLine("- Key Mapper: ${AppPreferences.manageKeyMapper(context)}")
             appendLine("- BasicSync: ${AppPreferences.manageBasicSync(context)}")
             appendLine("- RAOfflineProxy: ${AppPreferences.manageRaOfflineProxy(context)}")
+            appendLine(
+                "- Wait for slot.: ${AppPreferences.waitForSlot(context)}, " +
+                    "available: ${SlotController.available(context)}"
+            )
             appendLine("- Closed-lid protection: ${AppPreferences.manageClosedLidProtection(context)}")
             appendLine("- Sleep when external display disconnects: ${AppPreferences.dockDisconnectSleeps(context)}")
             appendLine("- Power button sleeps with lid closed: ${AppPreferences.closedLidPowerSleeps(context)}")

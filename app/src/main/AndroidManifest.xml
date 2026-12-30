@@ -43,6 +43,8 @@
         <package android:name="com.anbanic.rgsettings" />
         <package android:name="com.ayaneo.home" />
         <provider android:authorities="com.raofflineproxy.config" />
+        <provider android:authorities="fyi.slot.konkr.sleep" />
+        <provider android:authorities="fyi.slot.konkr.beta.sleep" />
         <!-- Tell games and emulators apart from launchers when pausing them. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

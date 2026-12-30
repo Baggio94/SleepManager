@@ -119,6 +119,7 @@ internal enum class SleepCategory {
                 )
             INTEGRATIONS ->
                 names(
+                    R.string.integration_slot to environment.slotAvailable,
                     R.string.integration_tailscale to environment.tailscaleInstalled,
                     R.string.integration_jamesdsp to (environment.jamesDspTarget != null),
                     R.string.integration_keymapper to environment.keyMapperInstalled,

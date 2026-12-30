@@ -48,6 +48,10 @@ internal object ActivityTimelineBuilder {
 
     private const val CHARGER_CONNECTED = "External power connected →"
     const val SKIPPED = "Nothing changed: "
+    private const val SLOT_FINISHED = "Sleep → slot. finished"
+    private const val SLOT_STILL_BUSY = "Sleep → slot. still busy"
+    private const val SLOT_NO_ANSWER = "Sleep → slot. stopped answering"
+    private val SLOT_ENDED = listOf(SLOT_FINISHED, SLOT_STILL_BUSY, SLOT_NO_ANSWER)
     private const val WIFI_WAITS = "Wi-Fi stays on for up to 5 minutes"
     private val NOTHING = setOf(NOTHING_TO_TURN_OFF, NOTHING_TO_TURN_ON)
 
@@ -81,7 +85,11 @@ internal object ActivityTimelineBuilder {
                         previous.kind == kind &&
                         !skippedSleep &&
                         !previous.skippedSleep &&
-                        event.timestamp - previous.endedAt <= GROUP_GAP_MS
+                        (
+                            event.timestamp - previous.endedAt <= GROUP_GAP_MS ||
+                                // However long slot. took, it is still the same sleep.
+                                SLOT_ENDED.any(event.message::startsWith)
+                        )
                     ) {
                         previous
                     } else {
@@ -322,6 +330,18 @@ internal object ActivityTimelineBuilder {
                 "Sleep → Syncthing STOP not confirmed"
             ) ->
                 return listOf("Syncthing pause could not be confirmed")
+
+            message.startsWith("Sleep → waiting for slot.") ->
+                return listOf("Waiting for slot. to finish")
+
+            message.startsWith(SLOT_FINISHED) ->
+                return listOf("slot. finished after ${message.substringAfter(" · ")}")
+
+            message.startsWith(SLOT_STILL_BUSY) ->
+                return listOf("slot. was still busy after ${message.substringAfter(" · ")}")
+
+            message.startsWith(SLOT_NO_ANSWER) ->
+                return listOf("slot. closed before it finished")
 
             message.startsWith(
                 "Sleep → RAOfflineProxy STOP accepted"

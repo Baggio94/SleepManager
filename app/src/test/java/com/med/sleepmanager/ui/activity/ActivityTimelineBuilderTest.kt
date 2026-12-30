@@ -438,4 +438,35 @@ class ActivityTimelineBuilderTest {
             failed.single().steps.map { it.text }
         )
     }
+
+    @Test
+    fun aLongWaitForSlotStaysInTheSameSleep() {
+        val minute = 60_000L
+        val groups = ActivityTimelineBuilder.build(
+            listOf(
+                EventHistoryStore.Event(0L, "Sleep → waiting for slot. · download"),
+                EventHistoryStore.Event(24 * minute, "Sleep → slot. finished · 24 min"),
+                EventHistoryStore.Event(24 * minute + 10L, "Sleep → Wi-Fi OFF · Bluetooth unchanged")
+            )
+        )
+        val steps = groups.single().steps.map { it.text }
+        assertEquals(ActivityTimelineKind.SLEEP, groups.single().kind)
+        assertEquals(
+            listOf("Waiting for slot. to finish", "slot. finished after 24 min"),
+            steps.take(2)
+        )
+    }
+
+    @Test
+    fun aWaitForSlotThatDidNotEndWellIsExplained() {
+        fun text(message: String) =
+            ActivityTimelineBuilder.build(listOf(EventHistoryStore.Event(0L, message)))
+                .single().steps.single().text
+
+        assertEquals(
+            "slot. was still busy after 30 min",
+            text("Sleep → slot. still busy · 30 min")
+        )
+        assertEquals("slot. closed before it finished", text("Sleep → slot. stopped answering · 4 s"))
+    }
 }

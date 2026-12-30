@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.med.sleepmanager.R
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.integration.ManagedApps
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.rules.GamePauseRules
 import com.med.sleepmanager.ui.components.CardShape
 import com.med.sleepmanager.ui.controller.ControllerHint
@@ -149,7 +150,7 @@ private fun loadApps(context: Context): List<ClosableApp> {
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
             0
         ).map { it.activityInfo.packageName }.toSet()
-    val hidden = ManagedApps.packages(context) + homeApps
+    val hidden = ManagedApps.packages(context) + SlotController.ALL_PACKAGES + homeApps
     val chosen = AppPreferences.closeAppsDuringSleep(context)
     return packages.queryIntentActivities(
         Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),

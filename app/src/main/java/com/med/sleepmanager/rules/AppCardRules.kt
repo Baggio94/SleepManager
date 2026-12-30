@@ -7,6 +7,8 @@ import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
 enum class AppCardText {
     LEFT_ALONE,
     CHECKING,
+    WAITED_FOR,
+    NOT_WAITED_FOR,
     DISCONNECTED,
     TURNED_OFF,
     PAUSED,
@@ -42,6 +44,10 @@ data class AppCard(
 
 /** Decides what the card of each app says. The app is always installed here. */
 object AppCardRules {
+    /** slot. itself is never touched: sleep only waits for it, or not. */
+    fun slot(waited: Boolean) =
+        AppCard(if (waited) AppCardText.WAITED_FOR else AppCardText.NOT_WAITED_FOR)
+
     fun tailscale(managed: Boolean) = usable(managed, AppCardText.DISCONNECTED)
 
     fun jamesDsp(managed: Boolean) = usable(managed, AppCardText.TURNED_OFF)
