@@ -43,4 +43,8 @@ object GamePauseRules {
             !app.isHomeApp &&
             app.category !in setOf(CATEGORY_AUDIO, CATEGORY_VIDEO, CATEGORY_MAPS) &&
             (!app.isSystemApp || app.category == CATEGORY_GAME)
+
+    /** The home screen and system apps always keep running: saying so tells nothing. */
+    fun worthReportingWhenLeftRunning(app: OpenAppTraits): Boolean =
+        !app.isHomeApp && !app.isSystemApp
 }

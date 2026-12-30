@@ -22,6 +22,7 @@ import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.med.sleepmanager.FullScreenRestoreActivity
 import com.med.sleepmanager.MainActivity
@@ -80,6 +81,7 @@ import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
 import com.med.sleepmanager.sync.PeriodicAlarmDeviceDecision
 import com.med.sleepmanager.sync.PeriodicMaintenanceFollowUp
 import com.med.sleepmanager.sync.SyncCompletionState
+import com.med.sleepmanager.sync.SyncMaintenanceOutcome
 import com.med.sleepmanager.sync.SyncMaintenancePolicy
 import com.med.sleepmanager.sync.SyncMaintenanceRunner
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
@@ -125,6 +127,14 @@ class SleepManagerService : Service() {
 
         @Volatile
         var running: Boolean = false
+            private set
+
+        /**
+         * True when Android dropped the notification because notifications were not
+         * allowed yet. One that was shown, then dismissed, is not brought back.
+         */
+        @Volatile
+        var notificationDropped: Boolean = false
             private set
     }
 
@@ -1154,6 +1164,7 @@ class SleepManagerService : Service() {
             disableRestoreState.complete()
         }
 
+        if (notificationDropped) startForegroundCompat()
         if (!receiverRegistered) registerScreenReceiver()
         if (!helperResultReceiverRegistered) registerHelperResultReceiver()
         if (!keyMapperStateReceiverRegistered) registerKeyMapperStateReceiver()
@@ -1924,12 +1935,14 @@ class SleepManagerService : Service() {
                 syncRunner().start(
                     SyncMaintenanceTrigger.BEFORE_SLEEP
                 ) { snapshot ->
+                    val stillSleeping = isEffectivelySleepingNow()
+                    val interrupted =
+                        snapshot.outcome == SyncMaintenanceOutcome.CANCELLED && !stillSleeping
                     DiagnosticsStateStore.recordEvent(
                         this,
-                        "Pre-sleep sync → ${snapshot.outcome}"
+                        "Pre-sleep sync → ${snapshot.outcome}" + if (interrupted) " · awake" else ""
                     )
 
-                    val stillSleeping = isEffectivelySleepingNow()
                     val shouldContinueSleep =
                         SyncMaintenancePolicy
                             .shouldContinueSleepAfterPreSleepMaintenance(
@@ -4080,6 +4093,7 @@ class SleepManagerService : Service() {
 
     private fun startForegroundCompat() {
         val notification = buildNotification()
+        notificationDropped = !NotificationManagerCompat.from(this).areNotificationsEnabled()
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
                 NOTIFICATION_ID,

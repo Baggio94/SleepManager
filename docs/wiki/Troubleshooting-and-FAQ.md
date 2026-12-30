@@ -78,7 +78,7 @@ Make sure a supported **JamesDSP Manager** or **RootlessJamesDSP** build is inst
 
 Confirm that **Key Mapper 4.7.0+** is installed, its accessibility service is enabled, and the **Key Mapper** switch is enabled in SleepManager, under **Sleep → App integrations**.
 
-Open Key Mapper once if SleepManager asks for it. SleepManager deliberately avoids pausing mappings until Key Mapper has reported their state. Look for **Key Mapper pause requested** and **Key Mapper state restored** events in SleepManager's Activity log. These messages confirm the commands were requested; check Key Mapper's own **Running / Paused** status to verify that they took effect.
+If SleepManager still asks you to open Key Mapper, turn the integration off and on again. SleepManager deliberately avoids pausing mappings until Key Mapper has reported their state. Look for **Key Mapper pause requested** and **Key Mapper state restored** events in SleepManager's Activity log. These messages confirm the commands were requested; check Key Mapper's own **Running / Paused** status to verify that they took effect.
 
 ## Closed-lid Protection Does Not Work
 

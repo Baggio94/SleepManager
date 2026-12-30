@@ -12,7 +12,8 @@ import android.util.Log
  *
  * The last observation is valid only for the Android boot it was received in.
  * If SleepManager missed an initial broadcast, state remains UNKNOWN and no
- * pause command is sent. No polling or wakelock is used.
+ * pause command is sent for sleep; [KeyMapperStateRequest] reads it when the
+ * option is turned on. No polling or wakelock is used.
  */
 internal object KeyMapperController {
     const val PACKAGE = "io.github.sds100.keymapper"
@@ -25,8 +26,12 @@ internal object KeyMapperController {
 
     private const val ACTION_PAUSE = "io.github.sds100.keymapper.ACTION_PAUSE_MAPPINGS"
     private const val ACTION_RESUME = "io.github.sds100.keymapper.ACTION_RESUME_MAPPINGS"
+    private const val ACTION_TOGGLE = "io.github.sds100.keymapper.ACTION_TOGGLE_MAPPINGS"
     private const val RECEIVER_CLASS =
         "io.github.sds100.keymapper.api.PauseMappingsBroadcastReceiver"
+    private const val ACTION_TRIGGER = "io.github.sds100.keymapper.ACTION_TRIGGER_KEYMAP_BY_UID"
+    private const val TRIGGER_RECEIVER_CLASS =
+        "io.github.sds100.keymapper.api.TriggerKeyMapsBroadcastReceiver"
     private const val PREFS = "key_mapper_state"
     private const val KEY_PAUSED = "paused"
     private const val KEY_BOOT = "boot_count"
@@ -109,11 +114,24 @@ internal object KeyMapperController {
         return send(context, ACTION_RESUME)
     }
 
-    private fun send(context: Context, action: String): Boolean =
+    fun sendPaused(context: Context, paused: Boolean): Boolean =
+        send(context, if (paused) ACTION_PAUSE else ACTION_RESUME)
+
+    fun sendToggle(context: Context): Boolean = send(context, ACTION_TOGGLE)
+
+    /** Without a key map id Key Mapper does nothing, but it starts if it was stopped. */
+    fun sendNothing(context: Context): Boolean =
+        send(context, ACTION_TRIGGER, TRIGGER_RECEIVER_CLASS)
+
+    private fun send(
+        context: Context,
+        action: String,
+        receiver: String = RECEIVER_CLASS
+    ): Boolean =
         runCatching {
             context.sendBroadcast(
                 Intent(action)
-                    .setClassName(PACKAGE, RECEIVER_CLASS)
+                    .setClassName(PACKAGE, receiver)
                     .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             )
             true

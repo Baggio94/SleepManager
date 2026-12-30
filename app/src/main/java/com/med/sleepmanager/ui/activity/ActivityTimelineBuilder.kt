@@ -45,6 +45,7 @@ internal object ActivityTimelineBuilder {
     const val RADIOS_RESTORED = "Wi-Fi and Bluetooth back as before"
     const val TURNED_OFF = " turned off"
     const val BACK_ON = " back on"
+    const val WOKE_DURING_SYNC = "Woke up before the sync finished, Wi-Fi stayed on"
 
     private const val CHARGER_CONNECTED = "External power connected →"
     const val SKIPPED = "Nothing changed: "
@@ -262,6 +263,9 @@ internal object ActivityTimelineBuilder {
 
             message.startsWith("Recovery → pending restore forgotten") ->
                 return listOf("Pending restoration cleared")
+
+            message == "Pre-sleep sync → CANCELLED · awake" ->
+                return listOf(WOKE_DURING_SYNC)
 
             message.startsWith("Pre-sleep sync →") ->
                 return listOf(

@@ -46,4 +46,11 @@ class GamePauseRulesTest {
         }
         assertFalse(GamePauseRules.canPause(app(), setOf("org.example.emulator")))
     }
+
+    @Test fun onlyAppsTheUserInstalledAreReportedAsLeftRunning() {
+        assertTrue(GamePauseRules.worthReportingWhenLeftRunning(app(category = 1)))
+        assertFalse(GamePauseRules.worthReportingWhenLeftRunning(app(home = true)))
+        assertFalse(GamePauseRules.worthReportingWhenLeftRunning(app(system = true)))
+        assertFalse(GamePauseRules.worthReportingWhenLeftRunning(app(system = true, home = true)))
+    }
 }

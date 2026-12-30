@@ -42,6 +42,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.med.sleepmanager.data.AppPreferences
@@ -55,6 +56,7 @@ import com.med.sleepmanager.device.SysfsAccessCache
 import com.med.sleepmanager.diagnostics.DiagnosticsBuilder
 import com.med.sleepmanager.integration.BasicSyncController
 import com.med.sleepmanager.integration.HelperController
+import com.med.sleepmanager.integration.KeyMapperStateRequest
 import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
@@ -894,6 +896,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onManageKeyMapperChange = { enabled ->
                         AppPreferences.setManageKeyMapper(this@MainActivity, enabled)
+                        if (enabled) askKeyMapperState()
                         manageKeyMapperEnabledState = enabled
                         if (!enabled && managerEnabledState) {
                             refreshRunningService()
@@ -1187,6 +1190,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
 
         pendingExternalNavigation = false
+        showDroppedServiceNotification()
         // Re-check the explicit REQUEST_STATE/STATE_CHANGED contract after
         // returning from BasicSync settings; this is the authoritative remote
         // control readiness signal. Never render a stale state from before the
@@ -1446,6 +1450,30 @@ class MainActivity : ComponentActivity() {
             else startService(service)
         } catch (t: Throwable) {
             Log.e("SleepManager", "Unable to refresh running service", t)
+        }
+    }
+
+    /** Until the answer is on screen, the card does not say that something is wrong. */
+    private fun askKeyMapperState() {
+        if (!KeyMapperStateRequest.needed(this)) return
+        uiViewModel.update { it.copy(askingKeyMapper = true) }
+        KeyMapperStateRequest.start(this) {
+            activityRefreshToken++
+            statusRefreshHandler.postDelayed(
+                { uiViewModel.update { it.copy(askingKeyMapper = false) } },
+                KEY_MAPPER_ANSWER_SHOWN_MS
+            )
+        }
+    }
+
+    /** The first launch starts the service before anyone can allow notifications. */
+    private fun showDroppedServiceNotification() {
+        if (
+            SleepManagerService.running &&
+            SleepManagerService.notificationDropped &&
+            NotificationManagerCompat.from(this).areNotificationsEnabled()
+        ) {
+            refreshRunningService()
         }
     }
 
@@ -1807,6 +1835,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_UPDATES = "com.med.sleepmanager.extra.OPEN_UPDATES"
         private const val STATUS_REFRESH_INTERVAL_MS = 3000L
+        private const val KEY_MAPPER_ANSWER_SHOWN_MS = 1_000L
     }
 }
 

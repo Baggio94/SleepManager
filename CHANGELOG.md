@@ -78,6 +78,10 @@ On devices with direct system control:
 - Battery history shows a wake or a charge at once instead of up to a minute later, and percentages are written the same way in every language.
 - Device check no longer asks for exact alarms for the sync every 24 hours, which does not need them. Allowing them could also change the chosen delay.
 - **Allow** opens the notification settings when Android no longer shows its question.
+- Turning on the Key Mapper integration works at once. SleepManager used to keep asking to open Key Mapper when it was already running.
+- Activity no longer says that the home screen or a system app was left running: they always are.
+- When the device wakes before the sync before sleep has finished, Activity says so.
+- The SleepManager notification appears as soon as notifications are allowed. On a first installation, it stayed missing until the service restarted.
 - A sleep that ends because the device was plugged in shows its deep sleep and counts in the averages. It was shown as a sleep on the charger.
 - Plugging the device in during sleep no longer splits that sleep in two in Activity.
 - The update notification opens **About** even when SleepManager is already open. Reopening SleepManager from recent apps no longer goes back there.

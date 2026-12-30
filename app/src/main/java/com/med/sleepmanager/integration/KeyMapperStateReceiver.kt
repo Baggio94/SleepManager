@@ -10,9 +10,8 @@ class KeyMapperStateReceiver : BroadcastReceiver() {
         if (intent?.action != KeyMapperController.ACTION_STATE_CHANGED ||
             !intent.hasExtra(KeyMapperController.EXTRA_PAUSED)
         ) return
-        KeyMapperController.observeState(
-            context,
-            intent.getBooleanExtra(KeyMapperController.EXTRA_PAUSED, false)
-        )
+        val paused = intent.getBooleanExtra(KeyMapperController.EXTRA_PAUSED, false)
+        if (KeyMapperStateRequest.onAnnounced(context, paused)) return
+        KeyMapperController.observeState(context, paused)
     }
 }

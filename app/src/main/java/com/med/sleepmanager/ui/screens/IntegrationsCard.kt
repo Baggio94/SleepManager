@@ -94,6 +94,7 @@ internal fun IntegrationsCard(
     manageTailscale: Boolean,
     manageJamesDsp: Boolean,
     manageKeyMapper: Boolean,
+    askingKeyMapper: Boolean,
     manageBasicSync: Boolean,
     manageRaOfflineProxy: Boolean,
     waitForSlot: Boolean,
@@ -216,7 +217,8 @@ internal fun IntegrationsCard(
                 AppCardRules.keyMapper(
                     managed = manageKeyMapper,
                     compatible = env.keyMapperCompatible,
-                    stateKnown = env.keyMapperState != KeyMapperMappingsState.UNKNOWN
+                    stateKnown =
+                        askingKeyMapper || env.keyMapperState != KeyMapperMappingsState.UNKNOWN
                 ),
                 LiveStateRules.keyMapper(env.keyMapperState)
             ),

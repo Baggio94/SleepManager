@@ -25,6 +25,7 @@ internal data class SleepManagerUiState(
     val manageTailscaleEnabled: Boolean = false,
     val manageJamesDspEnabled: Boolean = false,
     val manageKeyMapperEnabled: Boolean = false,
+    val askingKeyMapper: Boolean = false,
     val manageBasicSyncEnabled: Boolean = false,
     val manageRaOfflineProxyEnabled: Boolean = false,
     val waitForSlotEnabled: Boolean = true,

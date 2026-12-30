@@ -132,7 +132,11 @@ internal object ActivityEntries {
             listOf("Wi-Fi", "Bluetooth").filter { name -> steps.any { it.text == name + suffix } }
 
         val off = named(sleep.before, ActivityTimelineBuilder.TURNED_OFF)
-        if (off.isEmpty()) return sleep.before.first().text
+        if (off.isEmpty()) {
+            // Explains why nothing was turned off, whatever else was done first.
+            val interrupted = ActivityTimelineBuilder.WOKE_DURING_SYNC
+            return (sleep.before.firstOrNull { it.text == interrupted } ?: sleep.before.first()).text
+        }
 
         val back =
             if (sleep.after.any { it.text == ActivityTimelineBuilder.RADIOS_RESTORED }) {

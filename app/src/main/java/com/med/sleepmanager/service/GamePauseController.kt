@@ -255,7 +255,12 @@ internal class GamePauseController(private val context: Context) {
         if (!GamePauseRules.canPause(traits, neverPause)) {
             Log.i(TAG, "Open app is not pausable: $traits")
             // slot. pauses its own sound, and sleep already waits for it.
-            if (packageName !in SlotController.ALL_PACKAGES) record("Sleep → $name left running")
+            if (
+                packageName !in SlotController.ALL_PACKAGES &&
+                GamePauseRules.worthReportingWhenLeftRunning(traits)
+            ) {
+                record("Sleep → $name left running")
+            }
             return
         }
         if (DeviceControlStore.pausedGames(context).any { it.packageName == packageName }) return

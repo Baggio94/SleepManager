@@ -807,6 +807,7 @@ internal fun SleepManagerScreen(
                                                 manageTailscale = liveState.manageTailscaleEnabled,
                                                 manageJamesDsp = liveState.manageJamesDspEnabled,
                                                 manageKeyMapper = liveState.manageKeyMapperEnabled,
+                                                askingKeyMapper = liveState.askingKeyMapper,
                                                 manageBasicSync = liveState.manageBasicSyncEnabled,
                                                 manageRaOfflineProxy = liveState.manageRaOfflineProxyEnabled,
                                                 waitForSlot = liveState.waitForSlotEnabled,

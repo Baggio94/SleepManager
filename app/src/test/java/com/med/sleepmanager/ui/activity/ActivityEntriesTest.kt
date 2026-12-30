@@ -69,6 +69,19 @@ class ActivityEntriesTest {
     }
 
     @Test
+    fun aSleepTooShortForTheSyncSaysSo() {
+        val entry =
+            entries(
+                10L to "Sleep → Eden audio paused",
+                10L to "Pre-sleep sync → CANCELLED · awake",
+                10L to "Wake"
+            ).single()
+
+        assertEquals("Woke up before the sync finished, Wi-Fi stayed on", entry.summary)
+        assertFalse(entry.problem)
+    }
+
+    @Test
     fun aProblemReplacesTheSummary() {
         val entry =
             entries(
