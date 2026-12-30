@@ -13,6 +13,7 @@ slot. provides this read-only `ContentProvider`:
 | Authority | `<slot. package>.sleep`, for `fyi.slot.konkr` and `fyi.slot.konkr.beta` |
 | Method | `status` |
 | Returned Bundle key | `status` (JSON string) |
+| Returned Bundle key | `alive` (`Binder`, the same one while slot. runs) |
 | Notifications | `ContentResolver.notifyChange` on `content://<authority>` |
 | API version | `1` |
 
@@ -34,6 +35,11 @@ slot. provides this read-only `ContentProvider`:
 With several, the longest wait applies. An unknown value waits 1 min. Other fields are
 ignored. Never include a game title, a server address or an account.
 
+`alive` is an empty `Binder()` that slot. creates once and keeps in a static field, added with
+`Bundle.putBinder("alive", alive)`. It carries no data and accepts no command. Android tells
+SleepManager when the process that owns it stops. Without it, SleepManager only notices at the
+end of the longest wait that slot. was closed or crashed.
+
 ## What slot. does
 
 1. Answers from memory, within a second. When the call starts slot.'s process, it starts
@@ -50,7 +56,8 @@ ignored. Never include a game title, a server address or an account.
 1. Asks when the screen turns off, after its delay and conditions, and before it changes
    anything: Wi-Fi, Bluetooth, Battery Saver, VPN and sync apps are still as they were.
 2. When slot. is not busy, asks once more 3 seconds later, then goes on.
-3. When slot. is busy, waits for `notifyChange` or for the longest wait. It does not poll.
+3. When slot. is busy, waits for `notifyChange`, for slot. to stop running, or for the longest
+   wait. It does not poll. After slot. stopped, it asks again as in 1 and 2.
 4. Goes on when slot. does not answer within 5 seconds, or answers with another
    `apiVersion`.
 5. Stops waiting when the device wakes up. Nothing was changed, so nothing has to be put back.

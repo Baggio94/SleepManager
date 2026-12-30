@@ -5,10 +5,14 @@ import android.content.Intent
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
+import android.os.IBinder
 import android.util.Log
 import com.med.sleepmanager.rules.SlotStatus
 import com.med.sleepmanager.rules.SlotWork
 import org.json.JSONObject
+
+/** [processes] belong to the versions of slot. that are busy, and die with them. */
+class SlotAnswer(val status: SlotStatus, val processes: List<IBinder>)
 
 /**
  * Asks slot. whether it still needs the network. Read-only: nothing here
@@ -18,6 +22,7 @@ object SlotController {
     private const val TAG = "SlotController"
     private const val METHOD_STATUS = "status"
     private const val EXTRA_STATUS = "status"
+    private const val EXTRA_ALIVE = "alive"
     private const val API_VERSION = 1
 
     private val PACKAGES = listOf("fyi.slot.konkr", "fyi.slot.konkr.beta")
@@ -53,17 +58,26 @@ object SlotController {
     }
 
     /** Blocks while slot. answers. Null when no version of slot. gave a usable answer. */
-    fun status(context: Context): SlotStatus? {
+    fun ask(context: Context): SlotAnswer? {
         val answers = providers(context).mapNotNull { packageName ->
             runCatching {
-                parseStatus(
-                    context.contentResolver
-                        .call(uri(packageName), METHOD_STATUS, null, null)
-                        ?.getString(EXTRA_STATUS)
-                )
+                // Unstable: Android would close SleepManager too if slot. stopped while answering.
+                val answer = context.contentResolver
+                    .acquireUnstableContentProviderClient(authority(packageName))
+                    ?.use { it.call(METHOD_STATUS, null, null) }
+                parseStatus(answer?.getString(EXTRA_STATUS))?.let { status ->
+                    SlotAnswer(
+                        status,
+                        listOfNotNull(answer?.getBinder(EXTRA_ALIVE)).filter { status.busy }
+                    )
+                }
             }.onFailure { Log.w(TAG, "status call failed", it) }.getOrNull()
         }
-        return if (answers.isEmpty()) null else SlotStatus(answers.flatMap { it.work }.toSet())
+        if (answers.isEmpty()) return null
+        return SlotAnswer(
+            SlotStatus(answers.flatMap { it.status.work }.toSet()),
+            answers.flatMap { it.processes }
+        )
     }
 
     fun registerObserver(context: Context, handler: Handler, onChanged: () -> Unit): ContentObserver {

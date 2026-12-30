@@ -14,6 +14,7 @@ This needs a version of slot. that can tell SleepManager what it is doing. With 
 - SleepManager waits before it changes anything. Bluetooth, Battery Saver, Tailscale and the sync apps also stay as they are until slot. has finished.
 - When slot. is not busy, sleep starts about 3 seconds later than usual, in case a save is about to be sent.
 - If you wake the device during the wait, nothing has changed.
+- If slot. is closed before it has finished, sleep goes on a few seconds later.
 - **Activity** says how long slot. took, or that it was still busy when the time was up.
 - SleepManager never closes or controls slot., even when you use **Close apps during sleep**.
 
