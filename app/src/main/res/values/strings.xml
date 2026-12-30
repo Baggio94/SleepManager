@@ -87,7 +87,7 @@
 
     <string name="stats_deep_sleep">Deep sleep</string>
     <string name="stats_on_battery">On battery</string>
-    <string name="stats_power_and_charge">%1$s, %2$s of %3$s mAh</string>
+    <string name="stats_power_and_charge">%1$s, %2$s\u00a0of\u00a0%3$s\u00a0mAh</string>
     <string name="stats_standby_later">Standby time needs a few long sleeps</string>
     <string name="stats_sleep_drain">Sleep drain</string>
     <string name="stats_no_sleep_yet">No sleep measured yet</string>
@@ -113,7 +113,7 @@
     <string name="stats_charging_during_sleep">Charging during sleep</string>
     <string name="stats_percent_value">%1$s%%</string>
     <string name="stats_percent_int_value">%1$d%%</string>
-    <string name="stats_approx_mah_value">~%1$s mAh</string>
+    <string name="stats_approx_mah_value">~%1$s\u00a0mAh</string>
     <string name="stats_percent_per_hour_value">%1$s%% / h</string>
     <string name="stats_dash">—</string>
     <string name="stats_pending_restore_title">Not everything was put back after sleep</string>

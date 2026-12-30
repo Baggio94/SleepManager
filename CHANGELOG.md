@@ -89,7 +89,7 @@ On devices with direct system control:
 - Copied logs list the firmware settings that can affect sleep or close background apps.
 
 ### Compatibility
-- Main app: **1.0.0-beta2 / versionCode 576**.
+- Main app: **1.0.0 / versionCode 577**.
 
 ## 0.9.1 — 2026-12-23
 

@@ -10,6 +10,20 @@ If your device requires the **Compatibility Helper**, make sure it is installed,
 
 Open **About → Device check** first: it lists what is missing. Then check **Activity** for the latest sleep and wake actions and use **Copy log** if you need more details.
 
+## Wi-Fi Takes a Long Time to Come Back After Wake
+
+If Wi-Fi returns after 10 to 20 seconds, or connects and drops several times, the cause can be the network rather than SleepManager. Some handhelds have trouble with Wi-Fi 7 routers and mesh systems that use one name for the 2.4, 5 and 6 GHz bands.
+
+To check, turn Wi-Fi off and on in Android's settings with the screen on. If it is just as slow, SleepManager is not the cause.
+
+1. Install the latest firmware for your device.
+2. If it is still slow, connect the handheld to a network without 6 GHz. Many routers can create a second network with its own name, often called **IoT**. Use 2.4 and 5 GHz with **WPA2** security.
+3. On the handheld, turn off **Auto-connect** for the first network, so that it does not switch back.
+
+On a Retroid Pocket Nova with a Wi-Fi 7 mesh, this brought Wi-Fi back in 2 seconds instead of 9 to 17.
+
+A guest network can also work, but it often blocks access to your other devices, which stops local sync and streaming.
+
 ## Android Refuses to Install the Helper
 
 Android can warn that the Helper was made for an older version. This is normal: only such an app can control Wi-Fi. Press **More details**, then **Install anyway**. See [Compatibility Helper](https://github.com/Baggio94/SleepManager/wiki/Compatibility-Helper).
@@ -85,6 +99,12 @@ Open:
 Check **Unrestricted battery use** and **Unused app limits**.
 
 On Android 11+, you can also use **Activity → Copy log** to include recent Android process-exit information when available.
+
+## Android Says That SleepManager Is Still Active
+
+Android 13 and newer can show this when an app runs for a long time without a visible notification. SleepManager has to keep running to notice sleep and wake, so the message does not mean that something is wrong.
+
+Allow SleepManager's notifications to give Android the visible notification it expects: **About → Device check**, or **Settings → Apps → SleepManager → Notifications**. Do not press **Stop**: SleepManager would no longer act on sleep and wake.
 
 ## Still having an issue?
 
