@@ -74,6 +74,14 @@ class SetupLayoutTest {
     @Test
     fun wide3by2() = verify("wide3by2", 960, 640, 240, "KONKR Pocket Advance", wireless, batterySaver)
 
+    /** Before the Helper and Battery Saver are set up, there is only one option. */
+    @Test
+    fun wide3by2WithOneOption() = verify("wide3by2one", 960, 640, 240, "KONKR Pocket Advance", wireless)
+
+    @Test
+    fun wide3by2WithButtonHints() =
+        verify("wide3by2hints", 960, 640, 240, "KONKR Pocket Advance", wireless, batterySaver, controllerInUse = true)
+
     @Test
     fun wide16by9WithEveryOption() =
         verify("wide16by9", 1920, 1080, 369, "Odin 3", wireless, batterySaver, pauseSound, statusBar)

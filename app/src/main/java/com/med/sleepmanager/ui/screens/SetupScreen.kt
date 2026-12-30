@@ -87,7 +87,7 @@ internal fun SetupScreen(
         // On a low screen, the blue panel only has room for the essentials.
         val low = height < 480.dp
         val welcomeWidth = maxWidth * 0.43f
-        val titleWrap = if (maxWidth < 720.dp) 28.dp else 0.dp
+        val wrapped = if (maxWidth < 720.dp) 48.dp else 0.dp
         if (sideBySide) {
             Row(Modifier.fillMaxSize()) {
                 WelcomePanel(
@@ -114,13 +114,14 @@ internal fun SetupScreen(
                 )
                 val scroll = rememberScrollState()
                 // On a tall screen, larger text rather than an empty space above the buttons.
-                val roomy = height >= (300.dp + titleWrap + 64.dp * options.size) * fontScale
-                val tight = height < (246.dp + 51.dp * options.size) * fontScale
-                // A very low screen only names the options. The title takes two lines on a narrow one.
-                val titlesOnly =
-                    height < 90.dp + (148.dp + titleWrap + 48.dp * options.size) * fontScale
-                val gap = if (roomy) 18.dp else if (titlesOnly) 6.dp else if (tight) 8.dp else 12.dp
-                val edge = if (titlesOnly) 6.dp else if (tight) 10.dp else if (low) 14.dp else 20.dp
+                val roomy = height >= (300.dp + wrapped + 64.dp * options.size) * fontScale
+                val tight = height < (246.dp + wrapped + 51.dp * options.size) * fontScale
+                // A very low screen only names the options. On a narrow one, some texts take two lines.
+                val texts = (148.dp + wrapped + 48.dp * options.size) * fontScale
+                val close = height < 90.dp + texts
+                val titlesOnly = height < 74.dp + texts
+                val gap = if (roomy) 18.dp else if (close) 6.dp else if (tight) 8.dp else 12.dp
+                val edge = if (close) 6.dp else if (tight) 10.dp else if (low) 14.dp else 20.dp
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -146,6 +147,8 @@ internal fun SetupScreen(
                             title =
                                 if (roomy) {
                                     MaterialTheme.typography.titleLarge.copy(fontSize = 25.sp, lineHeight = 32.sp)
+                                } else if (titlesOnly) {
+                                    MaterialTheme.typography.titleMedium
                                 } else {
                                     MaterialTheme.typography.titleLarge
                                 },
@@ -172,8 +175,12 @@ internal fun SetupScreen(
             val titlesOnly =
                 height < (if (oneRow) 100.dp + (152.dp + 46.dp * options.size) * fontScale
                 else 130.dp + (200.dp + 46.dp * options.size) * fontScale)
+            // The lowest screens put two options on a line.
+            val paired = titlesOnly && height < 100.dp + (128.dp + 26.dp * options.size) * fontScale
             val tiny = (smallTitles && narrow) || oneRow || titlesOnly
-            val margin = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 12.dp else 20.dp
+            // Closer together rather than without the name.
+            val close = tiny || height < (350.dp + 56.dp * options.size) * fontScale
+            val margin = if (titlesOnly) 4.dp else if (close) 6.dp else if (tight) 12.dp else 20.dp
             // The options and buttons take what they need at the bottom, where the thumbs
             // are, and the welcome gets the rest: a card on a console, or a panel and
             // larger text on a tall screen.
@@ -205,7 +212,7 @@ internal fun SetupScreen(
                             .padding(horizontal = 24.dp, vertical = margin),
                         verticalArrangement = CenteredAboveLast
                     ) {
-                        val gap = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 8.dp else if (tall) 20.dp else 16.dp
+                        val gap = if (titlesOnly) 4.dp else if (close) 6.dp else if (tight) 8.dp else if (tall) 20.dp else 16.dp
                         Column(
                             modifier = Modifier.padding(bottom = gap),
                             verticalArrangement = Arrangement.spacedBy(gap)
@@ -213,7 +220,7 @@ internal fun SetupScreen(
                             Recommended(
                                 options,
                                 device,
-                                spacing = if (titlesOnly) 4.dp else if (tiny) 6.dp else if (tight) 8.dp else if (tall) 18.dp else 12.dp,
+                                spacing = if (titlesOnly) 4.dp else if (close) 6.dp else if (tight) 8.dp else if (tall) 18.dp else 12.dp,
                                 title =
                                     if (tiny) {
                                         MaterialTheme.typography.titleMedium
@@ -221,7 +228,8 @@ internal fun SetupScreen(
                                         MaterialTheme.typography.titleLarge
                                     },
                                 large = tall,
-                                titlesOnly = titlesOnly
+                                titlesOnly = titlesOnly,
+                                paired = paired
                             )
                             SaveHint()
                         }
@@ -456,37 +464,49 @@ private fun Recommended(
     spacing: Dp = 12.dp,
     title: TextStyle = MaterialTheme.typography.titleLarge,
     large: Boolean = false,
-    titlesOnly: Boolean = false
+    titlesOnly: Boolean = false,
+    paired: Boolean = false
 ) {
-    val typography = MaterialTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
         Text(
             stringResource(R.string.setup_recommended_for, device),
             style = title,
             fontWeight = FontWeight.SemiBold
         )
-        options.forEach { option ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    modifier = Modifier.size(if (titlesOnly) 20.dp else 22.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Column {
-                    Text(
-                        stringResource(option.title),
-                        style = if (large) typography.titleMedium else typography.titleSmall,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (!titlesOnly) {
-                        Text(
-                            stringResource(option.description),
-                            style = if (large) typography.bodyMedium else typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+        if (paired) {
+            options.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    pair.forEach { RecommendedRow(it, large, titlesOnly) }
                 }
+            }
+        } else {
+            options.forEach { RecommendedRow(it, large, titlesOnly) }
+        }
+    }
+}
+
+@Composable
+private fun RecommendedRow(option: RecommendedOption, large: Boolean, titlesOnly: Boolean) {
+    val typography = MaterialTheme.typography
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_check),
+            contentDescription = null,
+            modifier = Modifier.size(if (titlesOnly) 20.dp else 22.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Column {
+            Text(
+                stringResource(option.title),
+                style = if (large) typography.titleMedium else typography.titleSmall,
+                fontWeight = FontWeight.Medium
+            )
+            if (!titlesOnly) {
+                Text(
+                    stringResource(option.description),
+                    style = if (large) typography.bodyMedium else typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
