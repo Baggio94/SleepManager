@@ -70,8 +70,6 @@ object DeviceControlController {
     private fun directBatterySaverControl(): Boolean =
         readPrivilegedBoolean("settings get global low_power") != null
 
-    fun isPServerAvailable(): Boolean = findPServerBinder() != null
-
     /**
      * Harmless capability probe for the OEM PServer backend. Brand/model names
      * are intentionally not used: if the binder can execute as uid 0, the

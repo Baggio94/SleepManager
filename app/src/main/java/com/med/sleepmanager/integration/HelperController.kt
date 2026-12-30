@@ -83,9 +83,6 @@ object HelperController {
         }
     }
 
-    fun installedVersion(context: Context): String? =
-        runCatching { context.packageManager.getPackageInfo(PACKAGE, 0).versionName }.getOrNull()
-
     private fun helperVersionCode(context: Context): Long =
         runCatching {
             context.packageManager.getPackageInfo(PACKAGE, 0).longVersionCode

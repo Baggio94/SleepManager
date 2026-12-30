@@ -114,9 +114,6 @@ object SyncthingController {
             "START"
         )
 
-    fun sendStartTo(context: Context, packageName: String) =
-        send(context, packageName, ".action.START", "START")
-
     fun sendStop(context: Context) =
         send(
             context,
@@ -127,14 +124,6 @@ object SyncthingController {
 
     fun sendStopTo(context: Context, packageName: String) =
         send(context, packageName, ".action.STOP", "STOP")
-
-    fun sendFollow(context: Context) =
-        send(
-            context,
-            selectedTarget(context)?.packageName,
-            ".action.FOLLOW",
-            "FOLLOW"
-        )
 
     fun sendFollowTo(context: Context, packageName: String) =
         send(context, packageName, ".action.FOLLOW", "FOLLOW")

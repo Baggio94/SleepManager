@@ -126,13 +126,6 @@ object BatterySleepStore {
                 return measuredDrain / (durationMs.toDouble() / 3_600_000.0)
             }
 
-        val drainMahPerHour: Double?
-            get() {
-                val mah = drainMah ?: return null
-                if (chargedDuringSleep || durationMs <= 0L) return null
-                return mah / (durationMs.toDouble() / 3_600_000.0)
-            }
-
         val deepSleepPercent: Double?
             get() {
                 val deep = deepSleepMs ?: return null

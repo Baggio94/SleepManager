@@ -1763,10 +1763,6 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun openProjectReleases() {
-        openReleaseUrl("https://github.com/Baggio94/SleepManager/releases")
-    }
-
     internal fun requestUpdateNotificationPermission() {
         if (
             Build.VERSION.SDK_INT >= 33 &&

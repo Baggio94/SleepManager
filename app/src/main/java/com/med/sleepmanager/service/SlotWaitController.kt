@@ -11,7 +11,6 @@ import android.util.Log
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.integration.SlotAnswer
 import com.med.sleepmanager.integration.SlotController
-import com.med.sleepmanager.rules.SlotStatus
 import com.med.sleepmanager.rules.SlotWaitDecision
 import com.med.sleepmanager.rules.SlotWaitRules
 import java.util.concurrent.Executors

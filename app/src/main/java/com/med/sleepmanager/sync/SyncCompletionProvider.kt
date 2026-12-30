@@ -3,7 +3,6 @@ package com.med.sleepmanager.sync
 import android.content.Context
 import com.med.sleepmanager.data.AppPreferences
 import com.med.sleepmanager.integration.BasicSyncController
-import com.med.sleepmanager.integration.SyncthingController
 
 enum class SyncCompletionState {
     SYNCING,
@@ -159,54 +158,6 @@ class BasicSyncCompletionProvider(
         } else {
             null
         }
-}
-
-class SyncthingCompletionProvider(
-    context: Context
-) : SyncCompletionProvider {
-    private val appContext = context.applicationContext
-    // Keep one target for the whole maintenance session even if the UI selection
-    // changes while the operation is running.
-    private val target = SyncthingController.selectedTarget(appContext)
-
-    override val id: String = "syncthing"
-    override val displayName: String = "Syncthing-Fork"
-    override val completionStateAvailable: Boolean = false
-
-    override fun startSync(): SyncControlResult {
-        val packageName = target?.packageName
-            ?: return SyncControlResult(
-                attempted = false,
-                success = false,
-                detail = "No Syncthing target installed"
-            )
-
-        val sent = SyncthingController.sendStartTo(appContext, packageName)
-        return SyncControlResult(
-            attempted = true,
-            success = sent,
-            detail = if (sent) "START sent" else "START not sent"
-        )
-    }
-
-    override fun stopSync(): SyncControlResult {
-        val packageName = target?.packageName
-            ?: return SyncControlResult(
-                attempted = false,
-                success = false,
-                detail = "No Syncthing target installed"
-            )
-
-        val sent = SyncthingController.sendStopTo(appContext, packageName)
-        return SyncControlResult(
-            attempted = true,
-            success = sent,
-            detail = if (sent) "STOP sent" else "STOP not sent"
-        )
-    }
-
-    override fun currentSyncState(): SyncCompletionState =
-        SyncCompletionState.UNKNOWN
 }
 
 object ManagedSyncProviders {

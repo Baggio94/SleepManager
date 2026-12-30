@@ -8,10 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalView
 import com.med.sleepmanager.R
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-
 internal fun View.performSleepManagerFeedback() {
     if (isHapticFeedbackEnabled) {
         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -21,31 +17,11 @@ internal fun View.performSleepManagerFeedback() {
     }
 }
 
-internal object SleepManagerFeedbackGate {
-    private var suppressWrappedFeedback = false
-
-    fun <T> withoutWrappedFeedback(block: () -> T): T {
-        val previous = suppressWrappedFeedback
-        suppressWrappedFeedback = true
-        return try {
-            block()
-        } finally {
-            suppressWrappedFeedback = previous
-        }
-    }
-
-    fun performWrappedFeedback(view: View) {
-        if (!suppressWrappedFeedback) {
-            view.performSleepManagerFeedback()
-        }
-    }
-}
-
 @Composable
 internal fun feedbackClick(action: () -> Unit): () -> Unit {
     val view = LocalView.current
     return {
-        SleepManagerFeedbackGate.performWrappedFeedback(view)
+        view.performSleepManagerFeedback()
         action()
     }
 }
@@ -54,7 +30,7 @@ internal fun feedbackClick(action: () -> Unit): () -> Unit {
 internal fun <T> feedbackChange(action: (T) -> Unit): (T) -> Unit {
     val view = LocalView.current
     return { value ->
-        SleepManagerFeedbackGate.performWrappedFeedback(view)
+        view.performSleepManagerFeedback()
         action(value)
     }
 }
