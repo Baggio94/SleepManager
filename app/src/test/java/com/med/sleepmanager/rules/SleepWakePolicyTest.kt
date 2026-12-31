@@ -247,4 +247,36 @@ class SleepWakePolicyTest {
         )
     }
 
+    private fun startsNewSleep(
+        cycleActive: Boolean = true,
+        wakeStarted: Boolean = true,
+        directRadiosPending: Boolean = false,
+        helperRestorePending: Boolean = false,
+        helperUsedAgain: Boolean = false
+    ) = SleepWakePolicy.startsNewSleep(
+        cycleActive = cycleActive,
+        wakeStarted = wakeStarted,
+        directRadiosPending = directRadiosPending,
+        helperRestorePending = helperRestorePending,
+        helperUsedAgain = helperUsedAgain
+    )
+
+    @Test
+    fun appStillBeingRestored_doesNotPreventTheNextSleep() {
+        assertTrue(startsNewSleep())
+        assertTrue(startsNewSleep(cycleActive = false, wakeStarted = false))
+    }
+
+    @Test
+    fun serviceRestartedDuringSleep_keepsItsCycle() {
+        assertFalse(startsNewSleep(wakeStarted = false))
+        assertFalse(startsNewSleep(wakeStarted = false, helperUsedAgain = true))
+    }
+
+    @Test
+    fun radiosStillOff_keepTheCycleThatKnowsTheirPreviousState() {
+        assertFalse(startsNewSleep(directRadiosPending = true))
+        assertFalse(startsNewSleep(helperRestorePending = true))
+        assertTrue(startsNewSleep(helperRestorePending = true, helperUsedAgain = true))
+    }
 }

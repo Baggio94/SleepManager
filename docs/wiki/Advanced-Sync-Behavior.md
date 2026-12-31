@@ -1,9 +1,9 @@
 # Advanced Sync Behavior
 
-SleepManager can automate synchronization around sleep and wake transitions with supported completion-aware sync providers.
+SleepManager can automate synchronization around sleep and wake transitions with supported completion-aware sync providers. These options are in **Sleep → Sync apps**.
 
-- **Periodic Sync While Sleeping** — while the device remains asleep, SleepManager can run a sync every 24 hours, wait for it to complete, then stop the sync app and restore the previous sleep state.
-- **Sync Then Stop on Sleep & Wake** — runs a sync before sleep and again after wake. Once each sync completes, SleepManager stops the sync app to reduce unnecessary background activity. For example, when the device wakes, SleepManager starts the sync client, syncs your latest saves and states, waits for completion, then stops the client again to save battery while you play. When you're done playing and put the device back to sleep, SleepManager starts the client again, syncs the changes from your gaming session, waits for completion, stops the client, and then runs your configured sleep automation cycle.
+- **Sync every 24 h while asleep** — while the device remains asleep, SleepManager can run a sync every 24 hours, wait for it to complete, then stop the sync app and restore the previous sleep state.
+- **Sync before sleep and after wake** — runs a sync before sleep and again after wake. Once each sync completes, SleepManager stops the sync app to reduce unnecessary background activity. For example, when the device wakes, SleepManager starts the sync client, syncs your latest saves and states, waits for completion, then stops the client again to save battery while you play. When you're done playing and put the device back to sleep, SleepManager starts the client again, syncs the changes from your gaming session, waits for completion, stops the client, and then runs your configured sleep automation cycle.
 
 These features currently require **BasicSync 3.19+** with **Allow remote control** enabled.
 

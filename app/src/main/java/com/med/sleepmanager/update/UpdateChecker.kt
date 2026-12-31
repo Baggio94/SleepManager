@@ -89,9 +89,6 @@ object UpdateChecker {
     fun cachedHelperUpdate(context: Context): HelperUpdateInfo? =
         helperUpdateForRelease(context, cachedHelperRelease(context))
 
-    fun cachedHelperReleaseInfo(context: Context): HelperUpdateInfo? =
-        cachedHelperRelease(context)
-
     fun fetchLatestHelperForInstall(context: Context): HelperUpdateInfo? {
         val appContext = context.applicationContext
 
@@ -156,9 +153,6 @@ object UpdateChecker {
         UpdateNotifier.notifyIfNeeded(appContext, update)
         return update
     }
-
-    fun checkIfDueAsync(context: Context, notify: Boolean): Thread? =
-        checkAsync(context, notify, UpdateCheckTrigger.BACKGROUND)
 
     fun checkOnForegroundAsync(context: Context, notify: Boolean): Thread? =
         checkAsync(context, notify, UpdateCheckTrigger.FOREGROUND)

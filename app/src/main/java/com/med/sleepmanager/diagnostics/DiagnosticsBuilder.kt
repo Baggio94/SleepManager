@@ -21,6 +21,7 @@ import com.med.sleepmanager.device.RadioController
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.JamesDspController
 import com.med.sleepmanager.integration.KeyMapperController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
@@ -456,13 +457,22 @@ object DiagnosticsBuilder {
                     deviceCapabilities.pServerRadioControl
             )
             appendLine("- Radio backend: $radioBackend")
-            appendLine("- Battery Saver control: ${deviceCapabilities.batterySaverControl}")
+            appendLine(
+                "- Battery Saver control: " +
+                    DeviceControlController.batterySaverAccess(context).name.lowercase(Locale.US)
+            )
             appendLine("- Charging Separation control: ${deviceCapabilities.chargingSeparationControl}")
+            appendLine("- Hidden from recent apps: ${AppPreferences.hideFromRecents(context)}")
+            appendLine()
+            appendLine("Firmware settings that can affect sleep")
+            FirmwareSettingsReport.read(context).forEach { appendLine("- $it") }
             appendLine()
             appendLine("Selected actions")
             appendLine("- Wi-Fi: ${AppPreferences.manageWifi(context)}")
             appendLine("- Bluetooth: ${AppPreferences.manageBluetooth(context)}")
             appendLine("- Battery Saver during sleep: ${AppPreferences.manageBatterySaver(context)}")
+            appendLine("- Pause game sound during sleep: ${AppPreferences.pauseGameDuringSleep(context)}")
+            appendLine("- Restore full screen on wake: ${AppPreferences.restoreFullScreenOnWake(context)}")
             appendLine("- Charging Separation with lid closed: ${AppPreferences.manageChargingSeparationWithLid(context)}")
             appendLine("- Syncthing-Fork: ${AppPreferences.manageSyncthing(context)}")
             appendLine("- Tailscale: ${AppPreferences.manageTailscale(context)}")
@@ -470,6 +480,9 @@ object DiagnosticsBuilder {
             appendLine("- Key Mapper: ${AppPreferences.manageKeyMapper(context)}")
             appendLine("- BasicSync: ${AppPreferences.manageBasicSync(context)}")
             appendLine("- RAOfflineProxy: ${AppPreferences.manageRaOfflineProxy(context)}")
+            if (SlotController.available(context)) {
+                appendLine("- Wait for slot.: ${AppPreferences.waitForSlot(context)}")
+            }
             appendLine("- Closed-lid protection: ${AppPreferences.manageClosedLidProtection(context)}")
             appendLine("- Sleep when external display disconnects: ${AppPreferences.dockDisconnectSleeps(context)}")
             appendLine("- Power button sleeps with lid closed: ${AppPreferences.closedLidPowerSleeps(context)}")

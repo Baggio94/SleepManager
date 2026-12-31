@@ -1,6 +1,5 @@
 package com.med.sleepmanager.service
 
-import androidx.core.content.ContextCompat
 import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.Notification
@@ -10,7 +9,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -24,66 +22,74 @@ import android.os.Message
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import java.util.concurrent.Executors
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.med.sleepmanager.FullScreenRestoreActivity
 import com.med.sleepmanager.MainActivity
-import com.med.sleepmanager.api.SleepManagerStatusProvider
 import com.med.sleepmanager.R
+import com.med.sleepmanager.api.SleepManagerStatusProvider
 import com.med.sleepmanager.data.AppPreferences
+import com.med.sleepmanager.data.BatterySleepStore
+import com.med.sleepmanager.data.ClamshellStateStore
 import com.med.sleepmanager.data.DiagnosticsCycleStore
 import com.med.sleepmanager.data.DiagnosticsStateStore
 import com.med.sleepmanager.data.DirectRadioStore
-import com.med.sleepmanager.history.BehaviorHistoryRecorder
-import com.med.sleepmanager.history.BehaviorState
-import com.med.sleepmanager.data.BatterySleepStore
-import com.med.sleepmanager.data.ClamshellStateStore
-import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.data.RaOfflineProxySleepStore
+import com.med.sleepmanager.data.SleepCycleStore
 import com.med.sleepmanager.device.DeviceControlController
 import com.med.sleepmanager.device.DeviceControlStore
 import com.med.sleepmanager.device.RadioBackend
 import com.med.sleepmanager.device.RadioController
+import com.med.sleepmanager.history.BehaviorHistoryRecorder
+import com.med.sleepmanager.history.BehaviorState
 import com.med.sleepmanager.integration.BasicSyncController
 import com.med.sleepmanager.integration.HelperController
 import com.med.sleepmanager.integration.KeyMapperController
 import com.med.sleepmanager.integration.KeyMapperStateReceiver
+import com.med.sleepmanager.integration.RaOfflineProxyController
+import com.med.sleepmanager.integration.SlotController
 import com.med.sleepmanager.integration.SyncthingController
 import com.med.sleepmanager.integration.TailscaleController
-import com.med.sleepmanager.integration.RaOfflineProxyController
 import com.med.sleepmanager.integration.connector.BasicSyncConnector
-import com.med.sleepmanager.integration.connector.RaOfflineProxyConnector
+import com.med.sleepmanager.integration.connector.ConnectorSleepResult
 import com.med.sleepmanager.integration.connector.JamesDspConnector
+import com.med.sleepmanager.integration.connector.RaOfflineProxyConnector
 import com.med.sleepmanager.integration.connector.SyncthingConnector
 import com.med.sleepmanager.integration.connector.TailscaleConnector
 import com.med.sleepmanager.network.NetworkReadyGate
+import com.med.sleepmanager.protection.ChargingSeparationController
 import com.med.sleepmanager.protection.ClamshellMonitorRuntime
 import com.med.sleepmanager.protection.ClosedLidAdmin
-import com.med.sleepmanager.protection.ChargingSeparationController
 import com.med.sleepmanager.protection.ExternalDisplays
 import com.med.sleepmanager.protection.LidMonitor
 import com.med.sleepmanager.protection.PmicPowerButtonMonitor
-import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.BatterySaverPolicy
 import com.med.sleepmanager.rules.BatterySaverRecoveryDecision
 import com.med.sleepmanager.rules.ChargingSeparationPolicy
 import com.med.sleepmanager.rules.ChargingSeparationRecoveryDecision
+import com.med.sleepmanager.rules.ClamshellDockPolicy
 import com.med.sleepmanager.rules.ClamshellMonitoringPolicy
 import com.med.sleepmanager.rules.DockDisconnectDecision
 import com.med.sleepmanager.rules.HelperResultCorrelation
 import com.med.sleepmanager.rules.HelperResultPolicy
 import com.med.sleepmanager.rules.SleepConditionEvaluator
 import com.med.sleepmanager.rules.SleepWakePolicy
+import com.med.sleepmanager.rules.SlotWaitRules
+import com.med.sleepmanager.rules.WirelessSetupRules
 import com.med.sleepmanager.sync.ManagedSyncProviders
+import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
 import com.med.sleepmanager.sync.PeriodicAlarmDeviceDecision
 import com.med.sleepmanager.sync.PeriodicMaintenanceFollowUp
-import com.med.sleepmanager.sync.OwnedBasicSyncRestoreResult
+import com.med.sleepmanager.sync.SyncCompletionState
+import com.med.sleepmanager.sync.SyncMaintenanceOutcome
 import com.med.sleepmanager.sync.SyncMaintenancePolicy
 import com.med.sleepmanager.sync.SyncMaintenanceRunner
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
 import com.med.sleepmanager.sync.SyncMaintenanceTrigger
 import com.med.sleepmanager.sync.SyncStopOwnershipStore
 import com.med.sleepmanager.sync.SyncTransitionStore
-import com.med.sleepmanager.sync.SyncCompletionState
 import com.med.sleepmanager.sync.basicSyncCompletionState
+import java.util.concurrent.Executors
 
 class SleepManagerService : Service() {
     companion object {
@@ -121,6 +127,14 @@ class SleepManagerService : Service() {
 
         @Volatile
         var running: Boolean = false
+            private set
+
+        /**
+         * True when Android dropped the notification because notifications were not
+         * allowed yet. One that was shown, then dismissed, is not brought back.
+         */
+        @Volatile
+        var notificationDropped: Boolean = false
             private set
     }
 
@@ -183,7 +197,17 @@ class SleepManagerService : Service() {
             )
             batterySaver.onExternalPowerChanged(connected = true)
         } else {
-            batterySaver.onExternalPowerChanged(connected = false)
+            if (
+                sleepCycleRuntimeState.skippedByConditions &&
+                AppPreferences.isEnabled(this) &&
+                isEffectivelySleepingNow() &&
+                SleepConditionEvaluator.evaluate(this).met
+            ) {
+                Log.i(TAG, "Unplugged during a skipped sleep -> applying sleep actions")
+                performFreshSleepActions()
+            } else {
+                batterySaver.onExternalPowerChanged(connected = false)
+            }
         }
     }
 
@@ -384,6 +408,8 @@ class SleepManagerService : Service() {
                             TAG,
                             "RAOfflineProxy gate complete -> applying sleep connectivity"
                         )
+                        // The gate can end minutes after the screen turned off.
+                        acquireSleepTransitionWakeLock()
                         applySleepConnectivity(
                             wifi = wifi,
                             bluetooth = bluetooth
@@ -402,6 +428,21 @@ class SleepManagerService : Service() {
             ).also {
                 raOfflineProxyCoordinator = it
             }
+
+    private val slotWait by lazy {
+        SlotWaitController(
+            context = this,
+            handler = handler,
+            canContinue = {
+                isEffectivelySleepingNow() &&
+                    AppPreferences.isEnabled(this) &&
+                    sleepCycleRuntimeState.actionsApplied
+            },
+            pluggedIn = { DeviceControlController.externalPowerConnected(this) },
+            keepAwake = ::acquireSleepTransitionWakeLock,
+            letSleep = ::releaseSleepTransitionWakeLock
+        )
+    }
 
     private fun syncRunner(): SyncMaintenanceRunner =
         syncMaintenanceRunner
@@ -596,6 +637,12 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(
                         externalPowerDisconnectRecheckRunnable
                     )
+                    if (
+                        sleepCycleRuntimeState.skippedByConditions &&
+                        isEffectivelySleepingNow()
+                    ) {
+                        keepAwakeAfterUnplug()
+                    }
                     handler.postDelayed(
                         externalPowerDisconnectRecheckRunnable,
                         EXTERNAL_POWER_DISCONNECT_RECHECK_MS
@@ -829,6 +876,9 @@ class SleepManagerService : Service() {
         }
     }
 
+    private val gamePause by lazy { GamePauseController(this) }
+    private val sleepReport by lazy { SleepReportController(this) }
+    private val fullScreenRestore by lazy { FullScreenRestoreController(this) }
     private var behaviorHistory: BehaviorHistoryRecorder? = null
     private var observedHistoryLidClosed: Boolean? = null
 
@@ -853,6 +903,7 @@ class SleepManagerService : Service() {
         maybeRestoreDisabledRaOfflineProxyState()
         refreshLidMonitor()
         startBehaviorHistory()
+        gamePause.recover(awake = isRealWakeNow())
         recoverOwnedDeviceControls()
         recoverInterruptedSleepWifiMaintenance()
         Log.i(TAG, "Service started")
@@ -1096,7 +1147,7 @@ class SleepManagerService : Service() {
                 return START_NOT_STICKY
             }
 
-            if (isEffectivelySleepingNow() && !SleepCycleStore.isActive(this)) {
+            if (isEffectivelySleepingNow() && startsNewSleep()) {
                 Log.i(TAG, "Custom sleep delay elapsed -> evaluating advanced rules")
                 performFreshSleepActions()
             }
@@ -1108,6 +1159,12 @@ class SleepManagerService : Service() {
             return START_NOT_STICKY
         }
 
+        if (disableRestoreState.isRequested) {
+            Log.i(TAG, "Turned on again during the restore -> continuing as a normal wake")
+            disableRestoreState.complete()
+        }
+
+        if (notificationDropped) startForegroundCompat()
         if (!receiverRegistered) registerScreenReceiver()
         if (!helperResultReceiverRegistered) registerHelperResultReceiver()
         if (!keyMapperStateReceiverRegistered) registerKeyMapperStateReceiver()
@@ -1188,6 +1245,7 @@ class SleepManagerService : Service() {
     }
 
     private fun startOwnedDeviceControlRestoreForDisable() {
+        gamePause.resume("Disable")
         handler.removeCallbacks(ownedDeviceControlRestoreRunnable)
 
         val batteryRestored =
@@ -1282,12 +1340,15 @@ class SleepManagerService : Service() {
         SyncMaintenanceScheduler.cancel(this)
         cancelSyncMaintenance(restoreSleepWifi = false)
         cancelSleepDelay()
+        slotWait.cancel()
         clearPendingSleepStopWait()
         sleepCycleRuntimeState.clearSkippedByConditions()
         releaseSleepTransitionWakeLock()
 
         startOwnedDeviceControlRestoreForDisable()
         maybeRestoreOwnedBasicSyncState()
+        SleepCycleStore.markWakeStarted(this)
+        UninstalledAppRestores.forget(this, "Disable")
         tailscaleVerifier.prepareForWake()
         restorePendingJamesDsp()
         restorePendingKeyMapper()
@@ -1397,6 +1458,11 @@ class SleepManagerService : Service() {
         disableRestoreState.complete()
         helperNetworkRestoreHandoffState.clear()
 
+        if (AppPreferences.isEnabled(this)) {
+            Log.i(TAG, "Turned on again during the restore -> service keeps running")
+            return
+        }
+
         if (!shouldForceStop) {
             DiagnosticsStateStore.recordEvent(this, "SleepManager disabled")
         }
@@ -1405,11 +1471,14 @@ class SleepManagerService : Service() {
     }
 
     private fun onScreenOff() {
+        fullScreenRestore.onSleep()
+        SleepBlockedNotifier.cancel(this)
         basicSyncWakeRestorer.reset()
         closedLidState.clearSleepRequestPending()
 
         if (sleepCycleRuntimeState.consumeFalseWakeResleepPending()) {
             behaviorHistory?.protectedResleep()
+            gamePause.pauseForSleep()
             handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
             Log.i(
                 TAG,
@@ -1439,8 +1508,21 @@ class SleepManagerService : Service() {
         handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
 
         val existingCycle = SleepCycleStore.current(this)
-        if (sleepCycleRuntimeState.actionsApplied || existingCycle.active) {
+        val newSleep =
+            !sleepCycleRuntimeState.actionsApplied && startsNewSleep(existingCycle)
+        if (newSleep && existingCycle.active) {
+            Log.i(
+                TAG,
+                "Screen OFF while cycle=${existingCycle.cycleId} is still being restored " +
+                    "-> starting a new sleep"
+            )
+            raOfflineProxyCoordinator?.cancelRestore()
+            raOfflineProxyRestoreInFlight = false
+            tailscaleVerifier.cancel()
+        }
+        if (!newSleep) {
             sleepCycleRuntimeState.markActionsApplied()
+            gamePause.pauseForSleep()
 
             val helperSleepPending =
                 existingCycle.active &&
@@ -1578,13 +1660,63 @@ class SleepManagerService : Service() {
         performFreshSleepActions()
     }
 
+    private fun startsNewSleep(
+        cycle: SleepCycleStore.Snapshot = SleepCycleStore.current(this)
+    ): Boolean {
+        if (!cycle.active) return true
+        val radiosManaged =
+            AppPreferences.manageWifi(this) || AppPreferences.manageBluetooth(this)
+        return SleepWakePolicy.startsNewSleep(
+            cycleActive = true,
+            wakeStarted = cycle.wakeStarted,
+            directRadiosPending =
+                DirectRadioStore.isPendingForCycle(this, cycle.cycleId),
+            helperRestorePending =
+                cycle.helperExpected &&
+                    !cycle.helperRestored &&
+                    HelperController.isInstalled(this),
+            helperUsedAgain =
+                radiosManaged && RadioController.backend(this) == RadioBackend.HELPER
+        )
+    }
+
     private fun performFreshSleepActions() {
         sleepCycleRuntimeState.markActionsApplied()
 
         handler.removeCallbacks(sleepRadioRunnable)
         cancelActiveBasicSyncWait()
+        slotWait.cancel()
         releaseSleepTransitionWakeLock()
 
+        if (!sleepConditionsMet()) return
+        gamePause.pauseForSleep()
+
+        if (shouldWaitForSlot()) {
+            slotWait.start {
+                // Minutes may have passed: the charger or the time can matter now.
+                if (sleepConditionsMet()) {
+                    startSleepSync()
+                } else {
+                    releaseSleepTransitionWakeLock()
+                }
+            }
+            return
+        }
+        startSleepSync()
+    }
+
+    private fun shouldWaitForSlot(): Boolean =
+        SlotWaitRules.shouldWait(
+            enabled = AppPreferences.waitForSlot(this),
+            available = SlotController.available(this),
+            turnsWifiOff =
+                AppPreferences.manageWifi(this) && RadioController.canManageWifi(this),
+            disconnectsVpn =
+                AppPreferences.manageTailscale(this) && TailscaleConnector.isInstalled(this),
+            turnsBatterySaverOn = AppPreferences.manageBatterySaver(this)
+        )
+
+    private fun sleepConditionsMet(): Boolean {
         val conditions = SleepConditionEvaluator.evaluate(this)
         if (!conditions.met) {
             SyncMaintenanceScheduler.cancel(this)
@@ -1596,11 +1728,14 @@ class SleepManagerService : Service() {
                 this,
                 "Sleep skipped → $reason"
             )
-            return
+            return false
         }
 
         sleepCycleRuntimeState.clearSkippedByConditions()
+        return true
+    }
 
+    private fun startSleepSync() {
         val transitionSyncRequested = syncThenStopAvailable()
         if (
             !transitionSyncRequested &&
@@ -1800,12 +1935,14 @@ class SleepManagerService : Service() {
                 syncRunner().start(
                     SyncMaintenanceTrigger.BEFORE_SLEEP
                 ) { snapshot ->
+                    val stillSleeping = isEffectivelySleepingNow()
+                    val interrupted =
+                        snapshot.outcome == SyncMaintenanceOutcome.CANCELLED && !stillSleeping
                     DiagnosticsStateStore.recordEvent(
                         this,
-                        "Pre-sleep sync → ${snapshot.outcome}"
+                        "Pre-sleep sync → ${snapshot.outcome}" + if (interrupted) " · awake" else ""
                     )
 
-                    val stillSleeping = isEffectivelySleepingNow()
                     val shouldContinueSleep =
                         SyncMaintenancePolicy
                             .shouldContinueSleepAfterPreSleepMaintenance(
@@ -1929,6 +2066,9 @@ class SleepManagerService : Service() {
                 "basicSync=$basicSync keepBasicSyncStopped=$keepBasicSyncStopped " +
                 "radioBackend=$radioBackend"
         )
+        WirelessSetupRules
+            .skippedEvent(requestedWifi, wifi, requestedBluetooth, bluetooth)
+            ?.let { DiagnosticsStateStore.recordEvent(this, it) }
 
         // Syncthing always keeps its normal STOP/FOLLOW ownership. Advanced
         // completion-aware maintenance is BasicSync-only.
@@ -1971,6 +2111,15 @@ class SleepManagerService : Service() {
             TailscaleConnector.sleep(this)
         } else {
             null
+        }
+        if (
+            tailscale &&
+            tailscaleResult?.attempted != true &&
+            SleepCycleStore.connectorChange(this, TailscaleConnector.id)
+                ?.restoreToken == TailscaleConnector.TOKEN_RESTORE
+        ) {
+            // Still reconnecting from the previous wake: it must not finish now.
+            TailscaleController.sendDisconnect(this)
         }
 
         if (
@@ -2039,11 +2188,23 @@ class SleepManagerService : Service() {
                 false
             }
 
+        // Still being restored from the previous wake: its current state is not
+        // the one to go back to.
+        val basicSyncStillToRestore =
+            SleepCycleStore.connectorChange(this, BasicSyncConnector.id)?.restoreToken
         val basicSyncResult =
-            if (basicSync && !keepBasicSyncStopped) {
-                BasicSyncConnector.sleep(this)
-            } else {
-                null
+            when {
+                !basicSync || keepBasicSyncStopped -> null
+                basicSyncStillToRestore != null -> {
+                    val sent = BasicSyncController.sendStop(this)
+                    ConnectorSleepResult(
+                        attempted = sent,
+                        changed = sent,
+                        restoreToken = basicSyncStillToRestore,
+                        detail = "Previous restore not finished"
+                    )
+                }
+                else -> BasicSyncConnector.sleep(this)
             }
 
         if (basicSyncResult?.changed == true) {
@@ -2458,11 +2619,9 @@ class SleepManagerService : Service() {
             )
 
             // Never stop RAOfflineProxy when SleepManager cannot safely
-            // restore it. Preserve managed Wi-Fi for this sleep instead.
-            applySleepConnectivity(
-                wifi = false,
-                bluetooth = bluetooth
-            )
+            // restore it. Wi-Fi still turns off: nothing would ever end the
+            // wait, and the battery would drain for the whole sleep.
+            applySleepConnectivity(wifi, bluetooth)
             return
         }
 
@@ -2847,6 +3006,16 @@ class SleepManagerService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+    /** Once per unplug: long enough to check the conditions and turn things off. */
+    private fun keepAwakeAfterUnplug() {
+        getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:unplugged")
+            ?.acquire(
+                EXTERNAL_POWER_DISCONNECT_RECHECK_MS +
+                    SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
+            )
+    }
+
     private fun acquireSleepTransitionWakeLock(
         timeoutMs: Long = SLEEP_TRANSITION_WAKELOCK_TIMEOUT_MS
     ) {
@@ -2918,12 +3087,17 @@ class SleepManagerService : Service() {
             return
         }
 
+        // The game comes back first, before any other restore work.
+        gamePause.resume("Wake")
+        fullScreenRestore.onWake()
+
         // Only a real wake may cancel sleep-side waits or restoration gates.
         // Advanced diagnostics run off the sleep/wake critical path.
         captureAdvancedDiagnostics(DiagnosticsCycleStore.PHASE_REAL_WAKE)
         sleepCycleRuntimeState.clearFalseWakeResleepPending()
         cancelNetworkReadyWait()
         cancelActiveBasicSyncWait()
+        slotWait.cancel()
         raOfflineProxyCoordinator?.cancelSleepGate(
             clearPersistedState = true
         )
@@ -2949,12 +3123,17 @@ class SleepManagerService : Service() {
             SyncTransitionStore.clear(this)
         }
 
+        // The service also comes through here when it starts with the screen
+        // on. Without a sleep before it, there is no wake to write down.
+        val sleptBefore = BatterySleepStore.sessionActive(this) || SleepCycleStore.isActive(this)
         val finishedSleepSession = BatterySleepStore.finishSession(this)
         DiagnosticsCycleStore.markWake(
             context = this,
             sleepSession = finishedSleepSession,
             restorationPending = SleepCycleStore.isActive(this)
         )
+        gamePause.reportOpenApp(finishedSleepSession)
+        sleepReport.report(finishedSleepSession)
 
         if (wakeDecision.cancelSleepDelay) {
             cancelSleepDelay()
@@ -2971,6 +3150,8 @@ class SleepManagerService : Service() {
             tailscaleVerifier.prepareForWake()
         }
 
+        SleepCycleStore.markWakeStarted(this)
+        UninstalledAppRestores.forget(this, "Wake")
         restorePendingJamesDsp()
         restorePendingKeyMapper()
         restorePendingRaOfflineProxyImmediately()
@@ -3074,6 +3255,7 @@ class SleepManagerService : Service() {
                 maybeStartWakeTransitionSync()
             } else {
                 if (
+                    sleptBefore &&
                     !helperRestoreNeeded &&
                     !sleepCycleRuntimeState.skippedByConditions &&
                     !SleepCycleStore.hasPendingConnectorChanges(this)
@@ -3455,6 +3637,9 @@ class SleepManagerService : Service() {
                     handler.removeCallbacks(closedLidScreenOnRecheckRunnable)
                     handler.removeCallbacks(dockDisconnectRunnable)
                     chargingSeparation.restoreOwned("Lid opened")
+                    // The screen may turn on just before the sensor reports
+                    // the lid as open; that wake was treated as a false one.
+                    if (isRealWakeNow()) gamePause.resume("Lid opened")
                     Log.i(TAG, "SW_LID -> OPEN")
                 }
             },
@@ -3560,6 +3745,9 @@ class SleepManagerService : Service() {
                     Log.i(TAG, "Dock mode -> external display active ($reason)")
                 }
             }
+            // The screen may turn on just before the dock is reported; that
+            // wake was treated as a closed-lid false one.
+            if (isRealWakeNow()) gamePause.resume("Dock connected")
             return
         }
 
@@ -3905,6 +4093,7 @@ class SleepManagerService : Service() {
 
     private fun startForegroundCompat() {
         val notification = buildNotification()
+        notificationDropped = !NotificationManagerCompat.from(this).areNotificationsEnabled()
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(
                 NOTIFICATION_ID,
@@ -3920,7 +4109,9 @@ class SleepManagerService : Service() {
         val pendingIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            // The app can already be open in recent apps; never stack a second copy.
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
@@ -3948,6 +4139,22 @@ class SleepManagerService : Service() {
                 .also(manager::getMemoryInfo)
                 .lowMemory
         }.getOrDefault(false)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // Only the screen was closed. If the firmware also stops the service,
+        // the next line in Activity is a restart, which makes it easy to spot.
+        // The app also removes its own screens: when it is hidden from recents,
+        // and after the short one that clears the status bar on wake.
+        val ownScreen =
+            rootIntent?.component?.className == FullScreenRestoreActivity::class.java.name
+        if (!ownScreen && !AppPreferences.hideFromRecents(this)) {
+            DiagnosticsStateStore.recordEvent(
+                this,
+                "Removed from recent apps • still running"
+            )
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -4050,6 +4257,7 @@ class SleepManagerService : Service() {
             preservePersistedState = true
         )
         raOfflineProxyCoordinator = null
+        slotWait.shutdown()
         BasicSyncController.stopStateObserver()
         stopLidMonitor()
 
@@ -4081,6 +4289,9 @@ class SleepManagerService : Service() {
             helperResultReceiverRegistered = false
         }
 
+        gamePause.shutdown()
+        fullScreenRestore.shutdown()
+        sleepReport.shutdown()
         running = false
         serviceDestroyed = true
         handler.removeCallbacksAndMessages(null)

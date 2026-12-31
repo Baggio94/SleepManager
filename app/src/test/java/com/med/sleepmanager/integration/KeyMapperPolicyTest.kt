@@ -19,6 +19,11 @@ class KeyMapperPolicyTest {
         assertTrue(KeyMapperPolicy.shouldResume(true, KeyMapperMappingsState.UNKNOWN))
     }
 
+    @Test fun mappingsGoBackToTheStateBeforeTheSwitch() {
+        assertTrue(KeyMapperPolicy.pausedBeforeSwitch(pausedNow = false))
+        assertFalse(KeyMapperPolicy.pausedBeforeSwitch(pausedNow = true))
+    }
+
     @Test fun stateApiRequiresKeyMapper47OrLater() {
         assertFalse(KeyMapperPolicy.supportsStateApi(null))
         assertFalse(KeyMapperPolicy.supportsStateApi("4.6.2"))

@@ -4,4 +4,6 @@ SleepManager can turn supported JamesDSP builds **OFF during sleep** and **ON ag
 
 Supported apps include **JamesDSP Manager** and **RootlessJamesDSP**.
 
+Enable **JamesDSP** in SleepManager, under **Sleep → App integrations**.
+
 Unlike the other state-aware integrations, JamesDSP does not currently expose a reliable power-state query, so SleepManager uses explicit OFF/ON control when this integration is enabled.

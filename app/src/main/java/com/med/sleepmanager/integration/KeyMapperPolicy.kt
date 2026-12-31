@@ -17,6 +17,9 @@ internal object KeyMapperPolicy {
     fun shouldResume(owned: Boolean, state: KeyMapperMappingsState): Boolean =
         owned && state != KeyMapperMappingsState.ACTIVE
 
+    /** Mappings were switched over to read their state, so they were the other way round. */
+    fun pausedBeforeSwitch(pausedNow: Boolean): Boolean = !pausedNow
+
     fun supportsStateApi(versionName: String?): Boolean {
         val parts = versionName?.substringBefore('-')?.split('.') ?: return false
         val major = parts.getOrNull(0)?.toIntOrNull() ?: return false
