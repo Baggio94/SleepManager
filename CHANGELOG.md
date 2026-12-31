@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-12-31
+
+- On devices with a lid sensor, such as the AYN Thor, the recommended setup now includes **Closed-lid protection**. Device check asks for the permission it needs. Once allowed, **Sleep when external display disconnects** turns on too, and **Power button sleeps with lid closed** where it is available. If it is refused, they stay off and can be turned on in **Sleep → Lid & dock**.
+- **Disable Charging Separation with lid closed** is not part of it, and existing settings do not change.
+- Device check lists the lid permission while Closed-lid protection is used.
+- Main app: **1.0.1 / versionCode 578**. Helper remains **1.1.8 / versionCode 1122**.
+
 ## 1.0.0 — 2026-12-31
 
 ### New interface

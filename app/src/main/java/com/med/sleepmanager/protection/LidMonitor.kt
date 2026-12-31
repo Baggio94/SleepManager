@@ -1,5 +1,6 @@
 package com.med.sleepmanager.protection
 
+import android.os.Looper
 import android.os.Build
 import com.med.sleepmanager.device.SysfsAccessCache
 import java.io.File
@@ -164,6 +165,20 @@ class LidMonitor(
         }
 
         fun isSupported(): Boolean = findLidDevice() != null
+
+        @Volatile
+        private var closedInUse: Boolean? = null
+
+        /**
+         * What the sensor said when the app was opened, read once and never on
+         * the main thread. False while unknown.
+         */
+        fun readsClosedInUse(): Boolean {
+            closedInUse?.let { return it }
+            if (Looper.myLooper() == Looper.getMainLooper()) return false
+            val devicePath = findLidDevice()?.eventPath ?: return false
+            return (readCurrentLidClosed(devicePath) == true).also { closedInUse = it }
+        }
 
         fun detectionDescription(): String {
             val device = findLidDevice() ?: return "none"

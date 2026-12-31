@@ -1,8 +1,4 @@
-# SleepManager 1.0.0
-
-**Quiet on sleep. Ready on wake.**
-
-SleepManager 1.0.0 brings a **new interface**, full **controller support**, a **sleep report** after each long sleep, and options that let a device sleep deeply **with a game open**.
+SleepManager 1.0.1 brings a **new interface**, full **controller support**, a **sleep report** after each long sleep, and options that let a device sleep deeply **with a game open**.
 
 ## What's New
 
@@ -27,16 +23,9 @@ The game and app options need direct system control, which recent compatible AYN
 
 The [changelog](https://github.com/Baggio94/SleepManager/blob/main/CHANGELOG.md) lists every change.
 
-## Compatibility
-
-- SleepManager **1.0.0 / versionCode 577**
-- SleepManager Helper **1.1.8 / versionCode 1122**
-- Android **9 / API 28 or newer**
-- Existing settings are retained when updating an official signed build.
-
 ## Installation and Updating
 
-Install **SleepManager-1.0.0.apk** over your existing official version, or update through **About → Updates**. If your device uses the Helper, update it to 1.1.8 as well: it fixes Bluetooth staying on after a very short wake.
+Install **SleepManager-1.0.1.apk** over your existing official version, or update through **About → Updates**. If your device uses the Helper, update it to 1.1.8 as well: it fixes Bluetooth staying on after a very short wake.
 
 > [!NOTE]
 > SleepManager now appears in recent apps. If swiping it away stops it on your device, turn on **About → Settings → Hide from recent apps**.

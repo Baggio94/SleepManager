@@ -84,6 +84,7 @@ import com.med.sleepmanager.rules.DeviceCheckId
 import com.med.sleepmanager.rules.DeviceCheckRules
 import com.med.sleepmanager.rules.FirmwareScriptPage
 import com.med.sleepmanager.rules.FullScreenRules
+import com.med.sleepmanager.rules.LidSetupRules
 import com.med.sleepmanager.rules.SleepReportRules
 import com.med.sleepmanager.sync.SyncMaintenanceScheduler
 import com.med.sleepmanager.ui.AppSection
@@ -178,6 +179,7 @@ internal fun SleepManagerScreen(
     onScheduleEndMinutesChange: (Int) -> Unit,
     onAutomaticUpdateChecksChange: (Boolean) -> Unit,
     onSetupFinished: () -> Unit,
+    onLidProtectionRecommended: () -> Unit,
     onClosedLidProtectionChangeRequested: (Boolean) -> Unit,
     onDockDisconnectSleepsChange: (Boolean) -> Unit,
     onClosedLidPowerSleepsChange: (Boolean) -> Unit,
@@ -253,12 +255,26 @@ internal fun SleepManagerScreen(
         environment.closedLidProtectionSupported && capabilities?.chargingSeparationControl == true
     val statusBarFixSupported =
         environment.directRadioAvailable && FullScreenRules.isAffectedModel(Build.MODEL)
+    val lidProtectionOn = liveState.closedLidProtectionEnabled && environment.closedLidAdminActive
+    val lidRecommended =
+        LidSetupRules.recommended(
+            sensorReadable = environment.closedLidProtectionSupported,
+            lidExpected = isExpectedThorClamshell,
+            readsClosed = environment.lidReadsClosed
+        )
     val checkItems =
         deviceCheckItems(
             environment = environment,
             reliability = liveState.currentBackgroundReliability,
             usesExactAlarms = liveState.customDelayEnabled,
-            lidExpected = isExpectedThorClamshell
+            lidExpected = isExpectedThorClamshell,
+            lidProtectionAllowed =
+                LidSetupRules.permissionAllowed(
+                    sensorReadable = environment.closedLidProtectionSupported,
+                    wanted = liveState.lidProtectionWanted,
+                    protectionOn = liveState.closedLidProtectionEnabled,
+                    adminActive = environment.closedLidAdminActive
+                )
         )
 
     val focusMemory = remember { FocusMemory() }
@@ -342,6 +358,7 @@ internal fun SleepManagerScreen(
         if (batterySaverSupported) changeBatterySaver(true)
         if (environment.directRadioAvailable) onPauseGameChange(true)
         if (statusBarFixSupported) onRestoreFullScreenChange(true)
+        if (lidRecommended && !lidProtectionOn) onLidProtectionRecommended()
     }
 
     val recommendedOn =
@@ -349,7 +366,8 @@ internal fun SleepManagerScreen(
             liveState.manageBluetoothEnabled &&
             (!batterySaverSupported || liveState.manageBatterySaverEnabled) &&
             (!environment.directRadioAvailable || liveState.pauseGameEnabled) &&
-            (!statusBarFixSupported || liveState.restoreFullScreenEnabled)
+            (!statusBarFixSupported || liveState.restoreFullScreenEnabled) &&
+            (!lidRecommended || lidProtectionOn)
 
     fun fix(id: DeviceCheckId) {
         when (id) {
@@ -357,6 +375,7 @@ internal fun SleepManagerScreen(
             DeviceCheckId.NOTIFICATIONS -> onRequestUpdateNotificationPermissionRequested()
             DeviceCheckId.EXACT_ALARMS -> onRequestExactAlarmAccessRequested()
             DeviceCheckId.UNUSED_APP_RESTRICTIONS -> onOpenUnusedAppRestrictionsRequested()
+            DeviceCheckId.LID_PROTECTION -> onClosedLidProtectionChangeRequested(true)
             DeviceCheckId.HELPER -> open(SubPage.INSTALL_HELPER)
             DeviceCheckId.HELPER_BACKGROUND -> onOpenHelperBatteryOptimizationRequested()
             DeviceCheckId.HELPER_WIFI -> onOpenHelperWifiControlSettingsRequested()
@@ -407,7 +426,10 @@ internal fun SleepManagerScreen(
         )
         if (!environment.setupComplete) {
             SetupScreen(
-                options = recommendedOptions(environment, batterySaverSupported, statusBarFixSupported),
+                options =
+                    recommendedOptions(
+                        environment, batterySaverSupported, statusBarFixSupported, lidRecommended
+                    ),
                 onUseRecommended = {
                     applyRecommended()
                     onManagerEnabledChange(true)
@@ -860,9 +882,7 @@ internal fun SleepManagerScreen(
                                         SleepCategory.LID ->
                                             if (environment.closedLidProtectionSupported) {
                                                 ClamshellOptionsCard(
-                                                    closedLidProtectionEnabled =
-                                                        liveState.closedLidProtectionEnabled &&
-                                                            environment.closedLidAdminActive,
+                                                    closedLidProtectionEnabled = lidProtectionOn,
                                                     chargingSeparationSupported = chargingSeparationSupported,
                                                     chargingSeparationEnabled =
                                                         liveState.chargingSeparationWithLidEnabled,
@@ -958,7 +978,13 @@ internal fun SleepManagerScreen(
                                                     else -> R.string.setup_use_recommended_short
                                                 }
                                             ),
-                                            onClick = ::applyRecommended,
+                                            onClick = {
+                                                applyRecommended()
+                                                // Its permission is asked for there.
+                                                if (lidRecommended && !lidProtectionOn) {
+                                                    open(SubPage.DEVICE_CHECK)
+                                                }
+                                            },
                                             modifier = Modifier.testTag("sleep_use_recommended")
                                         )
                                     } else {

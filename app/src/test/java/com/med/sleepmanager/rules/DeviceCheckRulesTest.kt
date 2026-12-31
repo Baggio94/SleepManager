@@ -40,6 +40,17 @@ class DeviceCheckRulesTest {
     }
 
     @Test
+    fun theLidPermissionIsListedOnlyWhenChosen() {
+        assertTrue(DeviceCheckId.LID_PROTECTION !in ids(ready))
+        val refused = DeviceCheckRules.items(ready.copy(lidProtectionAllowed = false))
+        assertEquals(DeviceCheckId.LID_PROTECTION, DeviceCheckRules.firstProblem(refused))
+        assertEquals(
+            0,
+            DeviceCheckRules.problems(DeviceCheckRules.items(ready.copy(lidProtectionAllowed = true)))
+        )
+    }
+
+    @Test
     fun problemsComeFirst() {
         val items = DeviceCheckRules.items(ready.copy(notificationsAllowed = false, cleanerProtected = false))
         assertEquals(DeviceCheckId.NOTIFICATIONS, items.first().id)

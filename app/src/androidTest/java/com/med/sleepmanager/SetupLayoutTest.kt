@@ -51,6 +51,9 @@ class SetupLayoutTest {
     private val statusBar =
         RecommendedOption(R.string.restore_full_screen, R.string.setup_status_bar_description)
 
+    private val lid =
+        RecommendedOption(R.string.clamshell_closed_lid_protection, R.string.setup_lid_description)
+
     @After
     fun resetDisplay() {
         shell("wm size reset")
@@ -85,6 +88,13 @@ class SetupLayoutTest {
     @Test
     fun wide16by9WithEveryOption() =
         verify("wide16by9", 1920, 1080, 369, "Odin 3", wireless, batterySaver, pauseSound, statusBar)
+
+    @Test
+    fun clamshellWithButtonHints() =
+        verify(
+            "clamshell", 1920, 1080, 369, "Thor", wireless, batterySaver, pauseSound, lid,
+            controllerInUse = true
+        )
 
     /** The button hints take room at the bottom once a button is pressed. */
     @Test

@@ -42,6 +42,7 @@ object AppPreferences {
     private const val KEY_SCHEDULE_START_MINUTES = "schedule_start_minutes"
     private const val KEY_SCHEDULE_END_MINUTES = "schedule_end_minutes"
     private const val KEY_SETUP_COMPLETE = "setup_complete"
+    private const val KEY_LID_PROTECTION_WANTED = "lid_protection_wanted"
     private const val KEY_SELECTED_SYNCTHING = "selected_syncthing"
     private const val KEY_AUTOMATIC_UPDATE_CHECKS = "automatic_update_checks"
     private const val KEY_USE_SYSTEM_COLORS = "use_system_colors"
@@ -192,6 +193,13 @@ object AppPreferences {
 
     fun setManageClosedLidProtection(context: Context, value: Boolean) =
         prefs(context).edit().putBoolean(KEY_LEGACY_THOR_PROTECTION, value).apply()
+
+    /** The recommended setup was chosen, but its lid permission is not allowed yet. */
+    fun lidProtectionWanted(context: Context) =
+        prefs(context).getBoolean(KEY_LID_PROTECTION_WANTED, false)
+
+    fun setLidProtectionWanted(context: Context, value: Boolean) =
+        prefs(context).edit().putBoolean(KEY_LID_PROTECTION_WANTED, value).apply()
 
     fun dockDisconnectSleeps(context: Context) =
         prefs(context).getBoolean(KEY_LEGACY_THOR_DOCK_DISCONNECT_SLEEP, false)

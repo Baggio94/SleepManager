@@ -667,7 +667,8 @@ internal data class RecommendedOption(@StringRes val title: Int, @StringRes val 
 internal fun recommendedOptions(
     environment: HomeEnvironment,
     batterySaverSupported: Boolean,
-    statusBarFixSupported: Boolean
+    statusBarFixSupported: Boolean,
+    lidRecommended: Boolean
 ): List<RecommendedOption> =
     buildList {
         add(
@@ -688,5 +689,17 @@ internal fun recommendedOptions(
         }
         if (statusBarFixSupported) {
             add(RecommendedOption(R.string.restore_full_screen, R.string.setup_status_bar_description))
+        }
+        if (lidRecommended) {
+            add(
+                RecommendedOption(
+                    R.string.clamshell_closed_lid_protection,
+                    if (environment.closedLidAdminActive) {
+                        R.string.clamshell_closed_lid_protection_description
+                    } else {
+                        R.string.setup_lid_description
+                    }
+                )
+            )
         }
     }
