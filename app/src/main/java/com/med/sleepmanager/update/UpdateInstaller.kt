@@ -372,6 +372,9 @@ object UpdateInstaller {
         return Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Updating SleepManager removes its own screens. In the same task as the
+            // installer, "Open" then only brings that task forward and shows nothing.
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
 

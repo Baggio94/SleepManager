@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2 — Unreleased
+
+- After an update installed from the app, Android's **Open** button opens SleepManager again. On some devices it only returned to the home screen. The version that starts the update needs this fix, so it can still happen once when updating from 1.0.1 or older.
+- Main app: **1.0.2-beta1 / versionCode 579**. Helper remains **1.1.8 / versionCode 1122**.
+
 ## 1.0.1 — 2026-12-31
 
 - On devices with a lid sensor, such as the AYN Thor, the recommended setup now includes **Closed-lid protection**. Device check asks for the permission it needs. Once allowed, **Sleep when external display disconnects** turns on too, and **Power button sleeps with lid closed** where it is available. If it is refused, they stay off and can be turned on in **Sleep → Lid & dock**.
