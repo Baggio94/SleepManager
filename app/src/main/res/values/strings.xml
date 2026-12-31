@@ -354,6 +354,7 @@
     <string name="setup_battery_saver_description">Only while the device is asleep</string>
     <string name="setup_pause_description">Lets it sleep deeply with a game open</string>
     <string name="setup_status_bar_description">A known problem on this device</string>
+    <string name="setup_lid_description">Needs a permission, shown in the next step</string>
     <string name="check_title_ready">Your %1$s is ready</string>
     <string name="check_group_permissions">Permissions</string>
     <string name="check_group_firmware">%1$s settings</string>
@@ -394,6 +395,7 @@
     <string name="check_duraspeed_problem">It stops apps in the background. Turn it off</string>
     <string name="check_duraspeed_unknown">It can stop apps in the background. Check that it is off</string>
     <string name="check_lid">Lid sensor</string>
+    <string name="check_lid_protection_problem">Lets SleepManager turn the screen off</string>
     <string name="check_lid_ok">Working</string>
     <string name="check_lid_problem">Can\'t be read. Turn off Force SELinux, then reopen SleepManager</string>
     <string name="about_device_check">Device check</string>
@@ -428,6 +430,7 @@
     <string name="message_update_gone">The download is gone. Start it again</string>
     <string name="message_alarms_not_allowed">A delay of 1 min or more needs “Alarms &amp; reminders” allowed</string>
     <string name="message_lid_not_allowed">Closed-lid protection needs the permission Android asks for</string>
+    <string name="message_lid_later">Closed-lid protection stays off. You can turn it on in Sleep → Lid &amp; dock</string>
     <string name="message_lid_sensor_missing">The lid sensor can\'t be read on this device</string>
     <string name="message_install_helper_first">Install the Helper first</string>
     <string name="message_helper_wifi">In Android settings, open Wi‑Fi control and allow the Helper</string>

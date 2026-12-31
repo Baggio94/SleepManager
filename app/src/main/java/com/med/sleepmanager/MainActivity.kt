@@ -65,7 +65,9 @@ import com.med.sleepmanager.integration.connector.SyncthingConnector
 import com.med.sleepmanager.integration.raofflineproxy.RaOfflineProxyStatus
 import com.med.sleepmanager.protection.ClosedLidAdmin
 import com.med.sleepmanager.protection.LidMonitor
+import com.med.sleepmanager.protection.PmicPowerButtonMonitor
 import com.med.sleepmanager.qs.SleepManagerTileService
+import com.med.sleepmanager.rules.LidSetupRules
 import com.med.sleepmanager.rules.NotificationAnswer
 import com.med.sleepmanager.rules.NotificationRequestRules
 import com.med.sleepmanager.rules.UpdateFlowRules
@@ -194,6 +196,12 @@ class MainActivity : ComponentActivity() {
         get() = uiState.closedLidProtectionEnabled
         set(value) {
             uiViewModel.update { it.copy(closedLidProtectionEnabled = value) }
+        }
+
+    private var lidProtectionWantedState: Boolean
+        get() = uiState.lidProtectionWanted
+        set(value) {
+            uiViewModel.update { it.copy(lidProtectionWanted = value) }
         }
 
     internal var dockDisconnectSleepsState: Boolean
@@ -752,6 +760,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshManagedClamshellSettingsState() {
         closedLidProtectionEnabledState =
             AppPreferences.manageClosedLidProtection(this)
+        lidProtectionWantedState = AppPreferences.lidProtectionWanted(this)
         dockDisconnectSleepsState = AppPreferences.dockDisconnectSleeps(this)
         closedLidPowerSleepsState = AppPreferences.closedLidPowerSleeps(this)
     }
@@ -1021,6 +1030,10 @@ class MainActivity : ComponentActivity() {
                         )
                         activityRefreshToken++
                     },
+                    onLidProtectionRecommended = {
+                        setLidProtectionWanted(true)
+                        turnOnWantedLidProtection()
+                    },
                     onClosedLidProtectionChangeRequested = { enabled ->
                         setClosedLidProtectionEnabled(enabled)
                         closedLidProtectionEnabledState =
@@ -1219,7 +1232,10 @@ class MainActivity : ComponentActivity() {
             val granted = isClosedLidAdminActive()
             AppPreferences.setManageClosedLidProtection(this, granted)
             if (!granted) {
-                showMessage(R.string.message_lid_not_allowed)
+                val wanted = AppPreferences.lidProtectionWanted(this)
+                // Refused: Device check does not keep asking for it.
+                setLidProtectionWanted(false)
+                showMessage(if (wanted) R.string.message_lid_later else R.string.message_lid_not_allowed)
             }
             activityRefreshToken++
         }
@@ -1231,6 +1247,8 @@ class MainActivity : ComponentActivity() {
             AppPreferences.setManageClosedLidProtection(this, false)
             activityRefreshToken++
         }
+
+        turnOnWantedLidProtection()
 
         if (pendingExactAlarmEnable) {
             pendingExactAlarmEnable = false
@@ -1412,9 +1430,29 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
+    private fun setLidProtectionWanted(wanted: Boolean) {
+        AppPreferences.setLidProtectionWanted(this, wanted)
+        lidProtectionWantedState = wanted
+    }
+
+    /** The lid options of the recommended setup, once Android allows them. */
+    private fun turnOnWantedLidProtection() {
+        if (!AppPreferences.lidProtectionWanted(this)) return
+        if (!LidSetupRules.canTurnOn(LidMonitor.isSupported(), isClosedLidAdminActive())) return
+
+        AppPreferences.setManageClosedLidProtection(this, true)
+        AppPreferences.setDockDisconnectSleeps(this, true)
+        if (PmicPowerButtonMonitor.isSupported()) AppPreferences.setClosedLidPowerSleeps(this, true)
+        setLidProtectionWanted(false)
+        refreshManagedClamshellSettingsState()
+        refreshRunningService()
+        activityRefreshToken++
+    }
+
     internal fun setClosedLidProtectionEnabled(enabled: Boolean) {
         if (!enabled) {
             AppPreferences.setManageClosedLidProtection(this, false)
+            setLidProtectionWanted(false)
             refreshRunningService()
 
             val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager

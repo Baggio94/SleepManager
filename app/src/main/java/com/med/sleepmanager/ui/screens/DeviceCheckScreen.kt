@@ -54,7 +54,8 @@ internal fun deviceCheckItems(
     environment: HomeEnvironment,
     reliability: BackgroundReliability.Snapshot?,
     usesExactAlarms: Boolean,
-    lidExpected: Boolean
+    lidExpected: Boolean,
+    lidProtectionAllowed: Boolean?
 ): List<DeviceCheckItem> =
     DeviceCheckRules.items(
         DeviceCheckFacts(
@@ -77,7 +78,8 @@ internal fun deviceCheckItems(
             duraSpeedPresent = environment.duraSpeed != DuraSpeed.State.ABSENT,
             lidSensorReadable =
                 environment.closedLidProtectionSupported
-                    .takeIf { it || lidExpected }
+                    .takeIf { it || lidExpected },
+            lidProtectionAllowed = lidProtectionAllowed
         )
     )
 
@@ -103,6 +105,11 @@ private val DeviceCheckId.texts: CheckTexts
             CheckTexts(R.string.check_notifications, R.string.check_allowed, R.string.check_notifications_problem)
         DeviceCheckId.EXACT_ALARMS ->
             CheckTexts(R.string.check_alarms, R.string.check_alarms_ok, R.string.check_alarms_problem)
+        DeviceCheckId.LID_PROTECTION ->
+            CheckTexts(
+                R.string.clamshell_closed_lid_protection, R.string.check_allowed,
+                R.string.check_lid_protection_problem
+            )
         DeviceCheckId.UNUSED_APP_RESTRICTIONS ->
             CheckTexts(
                 R.string.check_unused, R.string.check_unused_ok,

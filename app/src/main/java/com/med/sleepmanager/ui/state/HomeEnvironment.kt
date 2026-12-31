@@ -70,6 +70,8 @@ internal data class HomeEnvironment(
     val closedLidProtectionSupported: Boolean,
     val closedLidPowerSupported: Boolean,
     val closedLidAdminActive: Boolean,
+    /** The sensor says "closed" although the app is being used. */
+    val lidReadsClosed: Boolean = false,
     val restoreProblem: String?,
     val availableUpdate: UpdateInfo?,
     val cachedHelperUpdate: HelperUpdateInfo?,
@@ -166,6 +168,7 @@ internal data class HomeEnvironment(
                 closedLidProtectionSupported = LidMonitor.isSupported(),
                 closedLidPowerSupported = PmicPowerButtonMonitor.isSupported(),
                 closedLidAdminActive = isClosedLidAdminActive(context),
+                lidReadsClosed = LidMonitor.readsClosedInUse(),
                 restoreProblem = SleepCycleStore.restoreProblem(context),
                 availableUpdate = UpdateChecker.cachedUpdate(context),
                 cachedHelperUpdate = UpdateChecker.cachedHelperUpdate(context),

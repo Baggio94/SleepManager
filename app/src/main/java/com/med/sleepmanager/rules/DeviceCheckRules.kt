@@ -19,7 +19,9 @@ data class DeviceCheckFacts(
     val duraSpeedOff: Boolean?,
     val duraSpeedPresent: Boolean,
     /** Null on devices without a lid. */
-    val lidSensorReadable: Boolean?
+    val lidSensorReadable: Boolean?,
+    /** Null unless closed-lid protection was chosen. */
+    val lidProtectionAllowed: Boolean? = null
 )
 
 enum class DeviceCheckGroup { PERMISSIONS, FIRMWARE }
@@ -28,6 +30,7 @@ enum class DeviceCheckId(val group: DeviceCheckGroup) {
     BATTERY(DeviceCheckGroup.PERMISSIONS),
     NOTIFICATIONS(DeviceCheckGroup.PERMISSIONS),
     EXACT_ALARMS(DeviceCheckGroup.PERMISSIONS),
+    LID_PROTECTION(DeviceCheckGroup.PERMISSIONS),
     UNUSED_APP_RESTRICTIONS(DeviceCheckGroup.PERMISSIONS),
     SYSTEM_ACCESS(DeviceCheckGroup.FIRMWARE),
     HELPER(DeviceCheckGroup.FIRMWARE),
@@ -60,6 +63,7 @@ object DeviceCheckRules {
             add(DeviceCheckId.BATTERY, facts.batteryUnrestricted)
             add(DeviceCheckId.NOTIFICATIONS, facts.notificationsAllowed)
             add(DeviceCheckId.EXACT_ALARMS, facts.exactAlarmsAllowed)
+            add(DeviceCheckId.LID_PROTECTION, facts.lidProtectionAllowed)
             add(DeviceCheckId.UNUSED_APP_RESTRICTIONS, facts.unusedAppRestrictionsOff)
 
             if (facts.directAccess) {
